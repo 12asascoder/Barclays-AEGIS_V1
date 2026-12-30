@@ -16,7 +16,8 @@ def calculate_cqi(db, sar_id: int):
     narrative = sar.narrative or ""
     
     # Traditional CQI metrics
-    evidence_coverage = min(1.0, len(re.findall(r'txn[-_]', narrative, re.I)) / 5.0)
+    # Cited transactions: the drafted "- date  ID" lines whatever a bank's IDs look like, or TXN- IDs in hand-written text
+    evidence_coverage = min(1.0, len(re.findall(r'^- \d\d \w{3} \d{4}  \S+|txn[-_]', narrative, re.I | re.M)) / 5.0)
     completeness = min(1.0, len(narrative) / 2000.0)
     confidence = 0.8 if 'likely' in narrative or 'probable' in narrative else 0.6
     traceability = 0.7 if 'evidence' in narrative or 'transaction' in narrative else 0.5

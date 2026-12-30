@@ -206,26 +206,32 @@ def _email(to: list[str], subject: str, body: str):
 
 
 def remind(db) -> int:
-    """Remind approvers about every undecided report: at once, then every REMIND_EVERY_HOURS."""
+    """Remind approvers about undecided reports and unanswered checks: at once, then every REMIND_EVERY_HOURS."""
     now = datetime.utcnow()
     due = [s for s in db.query(models.SARReport).filter_by(decision="pending")
            if s.last_reminded_at is None or now - s.last_reminded_at >= timedelta(hours=settings.REMIND_EVERY_HOURS)]
-    if not due:
+    checks = db.query(models.Screening).filter_by(spot_check=True, checked_at=None).count()
+    last = db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").order_by(models.AuditLog.id.desc()).first()
+    checks_due = checks and (last is None or now - last.timestamp >= timedelta(hours=settings.REMIND_EVERY_HOURS))
+    if not due and not checks_due:
         return 0
     late = [s for s in due if s.reminders_sent >= settings.ESCALATE_AFTER_REMINDERS]
     if settings.SMTP_HOST:
         to = [u.email for u in db.query(models.User).filter_by(role=models.RoleEnum.admin, is_active=True)]
         # Emails carry no names or details: telling the subject about a report can be an offence
-        body = "\n".join([f"{len(due)} report(s) need your decision.", "", *(f"{settings.APP_URL}/sar/{s.id}" for s in due), "",
+        body = "\n".join([f"{len(due)} report(s) need your decision and {checks} dismissal(s) need a check.", "",
+                          f"{settings.APP_URL}/approvals", *(f"{settings.APP_URL}/sar/{s.id}" for s in due), "",
                           "Sign in to read them. Customer details are left out of this email on purpose."])
         if to:
-            _email(to, f"{len(due)} report(s) waiting for approval", body)
+            _email(to, f"AEGIS: {len(due) + checks} waiting for you", body)
         if late and settings.ESCALATION_EMAIL:
             _email([settings.ESCALATION_EMAIL], f"{len(late)} report(s) overdue for approval", body)
     for s in due:
         s.reminders_sent += 1
         s.last_reminded_at = now
         _audit(db, "APPROVAL_REMINDER", "SARReport", s.id, f"reminder={s.reminders_sent}, email={'sent' if settings.SMTP_HOST else 'not set up'}, overdue={s in late}")
+    if checks:
+        _audit(db, "CHECKS_REMINDER", detail=f"waiting={checks}, email={'sent' if settings.SMTP_HOST else 'not set up'}")
     db.commit()
     return len(due)
 

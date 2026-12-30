@@ -4,22 +4,26 @@
 setup.sh, start.sh, stop.sh   Set up, run and stop AEGIS
 testpdf.pdf                   Test bank statement
 docs/readme/                  README animations
+inbox/                        Drop transaction CSVs here (created on first run)
+.github/workflows/pages.yml   Publishes the product page
 
 backend/
-  manage.py                   migrate, seed, import-pdf, create-admin
+  manage.py                   migrate, seed, import-pdf, create-admin, work
   seed_demo_data.py           Demo users, customers, cases and reports
   import_all_pdf_transactions.py   Bank statement import
+  ml/                         Trains and tests the detection model
   alembic/                    Database migrations
   app/main.py                 API entry point
-  app/api/                    Routes: auth, cases, sar, risk, dashboard, audit, admin
+  app/api/                    Routes: auth, cases, sar, approvals, risk, dashboard, audit, admin
   app/core/                   Settings, passwords and tokens, access rules
   app/middleware/             Audit log
-  app/services/               Risk checks, drafting, scoring, review, intelligence
+  app/services/               Pipeline, risk checks, model, drafting, scoring, review, intelligence
   tests/                      pytest suite
 
 frontend/
   app/page.tsx                Product page
-  app/login, dashboard, cases, sar, intelligence, audit, admin
+  build-pages.sh              Builds the product page alone for GitHub Pages
+  app/login, dashboard, approvals, cases, sar, intelligence, audit, admin
   components/ProductPage.tsx  Product page content and styles (.module.css)
   components/Scene3D.tsx      Puts a 3D scene on the page
   lib/scenes.ts               The three.js scenes

@@ -19,7 +19,8 @@ import {
   Printer
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { api, errorText, sarAPI } from '@/lib/api'
+import { api, DECISIONS, errorText, sarAPI } from '@/lib/api'
+import DecisionBar from '@/components/DecisionBar'
 import { useAuth } from '@/lib/AuthContext'
 import { downloadFile } from '@/lib/csv'
 
@@ -41,13 +42,13 @@ export default function SARDetailPage() {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  const approve = async () => {
+  const downloadPackage = async () => {
     setError('')
     try {
-      await sarAPI.approve(Number(sarId))
-      await fetchSARDetails()
-    } catch (err) {
-      setError(errorText(err, 'The report could not be approved.'))
+      const r = await sarAPI.package(Number(sarId))
+      downloadFile(`${sar.sar_ref}.zip`, r.data, 'application/zip')
+    } catch {
+      setError('The filing package could not be downloaded.')
     }
   }
 
@@ -120,9 +121,16 @@ export default function SARDetailPage() {
              <button aria-label="Print" title="Print" onClick={() => window.print()} className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-blue-400 transition-all"><Printer className="w-5 h-5" /></button>
              <button aria-label="Download" title="Download" onClick={() => downloadFile(`${sar.sar_ref}.txt`, sar.narrative ?? '')} className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-blue-400 transition-all"><Download className="w-5 h-5" /></button>
              <button aria-label="Copy link" title="Copy link" onClick={copyLink} className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-blue-400 transition-all">{copied ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <Share2 className="w-5 h-5" />}</button>
-             {user?.role === 'admin' && !sar.approved && <button onClick={approve} className="glossy-button">Approve</button>}
+             {user?.role === 'admin' && sar.approved && <button onClick={downloadPackage} className="glossy-button">Download filing package</button>}
           </div>
         </div>
+
+        {sar.decided_by_name && (
+          <p className="p-4 rounded-xl bg-white/5 border border-white/10 text-sm">
+            {DECISIONS[sar.decision]} by {sar.decided_by_name} on {new Date(sar.decided_at + 'Z').toLocaleString()}.{sar.decision_note && ` Note: ${sar.decision_note}`}
+          </p>
+        )}
+        {user?.role === 'admin' && sar.decision === 'pending' && user.id !== sar.created_by && <DecisionBar sarId={sar.id} onDecided={fetchSARDetails} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Document Section */}
@@ -158,7 +166,7 @@ export default function SARDetailPage() {
                       <dt className="text-slate-500">Case</dt><dd className="font-medium">{sar.case_ref}</dd>
                       <dt className="text-slate-500">Subject</dt><dd className="font-medium">{sar.customer?.name ?? 'Not linked'}</dd>
                       <dt className="text-slate-500">Date</dt><dd className="font-medium">{new Date(sar.created_at + 'Z').toLocaleDateString(undefined, { dateStyle: 'long' })}</dd>
-                      <dt className="text-slate-500">Status</dt><dd className="font-medium">{sar.approved ? 'Approved' : 'Draft, pending approval'}</dd>
+                      <dt className="text-slate-500">Status</dt><dd className="font-medium">{DECISIONS[sar.decision]}</dd>
                     </dl>
                   </header>
                   <div className="whitespace-pre-wrap leading-relaxed max-w-prose">{sar.narrative || 'This report has no narrative.'}</div>

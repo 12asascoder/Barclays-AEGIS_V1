@@ -17,8 +17,10 @@ Open <http://localhost:3000> and sign in as `analyst1` / `analyst123`.
 1. Open **Case Review** and choose **New case**. Link a customer.
 2. Open the case and choose **Generate report**.
 3. On the report, run **Validate defense** to see the grade and the gaps.
-4. Sign out, then sign in as `admin` / `admin123` and approve the report.
+4. Sign out, then sign in as `admin` / `admin123`. Open **Approvals**, read the report and approve it.
 5. Open **Audit Trail** to see each step recorded.
+
+To see AEGIS do this by itself, drop a CSV into `inbox/`. The [README](README.md#let-it-run-by-itself) shows the format.
 
 ## If something goes wrong
 

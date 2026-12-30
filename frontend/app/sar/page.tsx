@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { sarAPI } from '@/lib/api'
+import { DECISIONS, sarAPI } from '@/lib/api'
 import { downloadCsv } from '@/lib/csv'
 import { useAuth } from '@/lib/AuthContext'
 import ProtectedRoute from '@/components/ProtectedRoute'
@@ -28,7 +28,7 @@ export default function SarPage() {
   const { user } = useAuth()
 
   const shown = sars.filter((s) =>
-    (status === 'all' || s.approved === (status === 'approved')) &&
+    (status === 'all' || s.decision === status) &&
     [s.sar_ref, s.case_ref, s.case_title, s.narrative].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   
   useEffect(() => {
@@ -50,7 +50,7 @@ export default function SarPage() {
             <p className="text-slate-400 mt-1">Archive of generated Suspicious Activity Reports and Regulatory filings.</p>
           </div>
           <div className="flex gap-3">
-             <button onClick={() => downloadCsv('aegis-sars.csv', shown, ['sar_ref', 'case_ref', 'case_title', 'approved', 'created_at', 'narrative'])} disabled={!shown.length} className="disabled:opacity-40 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Export CSV</button>
+             <button onClick={() => downloadCsv('aegis-sars.csv', shown, ['sar_ref', 'case_ref', 'case_title', 'decision', 'created_at', 'narrative'])} disabled={!shown.length} className="disabled:opacity-40 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Export CSV</button>
              {user?.role !== 'analyst' && <Link href="/audit" className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Audit trail</Link>}
           </div>
         </div>
@@ -70,8 +70,7 @@ export default function SarPage() {
           </div>
           <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="px-4 py-2.5 bg-dark-800 border border-white/10 rounded-xl text-sm font-medium">
             <option value="all">All reports</option>
-            <option value="pending">Pending review</option>
-            <option value="approved">Approved</option>
+            {Object.entries(DECISIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
 
@@ -104,7 +103,7 @@ export default function SarPage() {
                         {s.approved ? (
                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 uppercase tracking-widest bg-emerald-400/5 px-2 py-0.5 rounded border border-emerald-400/20"><CheckCircle2 className="w-3 h-3" /> Approved</span>
                         ) : (
-                           <span className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 uppercase tracking-widest bg-amber-400/5 px-2 py-0.5 rounded border border-amber-400/20"><ShieldAlert className="w-3 h-3" /> Pending Review</span>
+                           <span className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 uppercase tracking-widest bg-amber-400/5 px-2 py-0.5 rounded border border-amber-400/20"><ShieldAlert className="w-3 h-3" /> {DECISIONS[s.decision]}</span>
                         )}
                       </div>
                       <h3 className="text-xl font-bold font-outfit mb-2 group-hover:text-blue-400 transition-colors">{s.case_title}</h3>

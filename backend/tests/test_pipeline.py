@@ -66,6 +66,8 @@ def test_file_becomes_a_report_and_only_a_person_can_approve_it(db):
     assert [c["customer"]["customer_id"] for c in inbox["spot_checks"]] == ["C-OK"]
     assert inbox["pipeline"]["running"]
 
+    assert db.query(models.CQIScore).one().evidence_coverage == 1.0  # IDs here don't start with TXN
+
     # Nothing new: no second case, no second reminder
     assert pipeline.run_once(db) == []
     assert db.query(models.SARReport).count() == 1 and db.query(models.Case).count() == 1
@@ -166,3 +168,17 @@ def test_model_ignores_order_and_currency_and_handles_missing_columns():
     assert detection_model.score(t, [x * 80 for x in a], inc, who)["rank"] == pytest.approx(base["rank"], abs=0.02)
     assert 0 <= detection_model.score(t, a)["rank"] <= 1
     assert detection_model.score(t[:4], a[:4]) is None
+
+
+def test_checks_are_reminded_even_with_no_report_waiting(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(pipeline, "_email", lambda *m: sent.append(m))
+    monkeypatch.setattr(settings, "SMTP_HOST", "mail")
+    drop("a.csv", ORDINARY)
+    pipeline.run_once(db)
+    pipeline.run_once(db)
+    assert len(sent) == 1 and "1 dismissal(s) need a check" in sent[0][2]
+    db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").update({"timestamp": datetime.utcnow() - timedelta(hours=25)})
+    db.commit()
+    pipeline.run_once(db)
+    assert len(sent) == 2

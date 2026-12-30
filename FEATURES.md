@@ -12,12 +12,17 @@
 | Income mismatch | High total volume compared with the customer's risk rating |
 | Geographic risk | Mentions of high-risk places |
 | Counterparty risk | A high share of transactions above 50,000 |
+| Learned pattern | AEGIS's own model ranks the last five days against ordinary accounts |
 
-These are fixed rules, not a trained model. They live in `backend/app/services/risk_analysis_service.py`.
+The first six are fixed rules in `backend/app/services/risk_analysis_service.py`. The last is a trained model; its test results are in `backend/ml/report.json`. It needs at least five transactions in five days, and works better when the data names counterparties.
 
 ## Report drafting
 
-`POST /api/sar/generate` writes a narrative with the subject, activity, timeline, cited transactions and reasoning. Without an OpenAI key it is built directly from the case data. With one, the model writes it from the same facts.
+`POST /api/sar/generate` writes a narrative with the subject, activity, timeline, cited transactions and reasoning. It is built directly from the case data, and each cited figure is checked against the records before the report is saved.
+
+## Approvals and reminders
+
+Admins see waiting reports, dismissals to check, and whether the pipeline is running. They approve a report, send it back or reject it; the last two need a reason. Every decision, reminder and automatic step is in the audit trail. An approved report has a filing package: the narrative, the transactions, the decision and checksums.
 
 ## Regulatory review
 
@@ -50,7 +55,7 @@ It counts the terms a complete report uses. It can't judge whether the reasoning
 | Run the review | Yes | Yes | Yes |
 | See every case and report | | Yes | Yes |
 | Cross-case intelligence and audit trail | | Yes | Yes |
-| Approve a colleague's report | | | Yes |
+| Approve, send back or reject a colleague's report | | | Yes |
 | Manage accounts | | | Yes |
 
 Analysts see their own and unassigned cases. Nobody can approve a report they wrote. Deactivating an account ends its access at once. The API enforces all of this; the site only hides what a role can't use.

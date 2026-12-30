@@ -6,7 +6,9 @@ flowchart LR
   B -->|JWT| A["FastAPI, port 3002"]
   A --> S[Services]
   S --> D[("SQLite or Postgres")]
-  S -.->|only with a key| O[OpenAI]
+  I[inbox folder] --> P[Pipeline worker]
+  P --> S
+  P -->|reminders| M[Email, optional]
 ```
 
 ## Pieces
@@ -14,7 +16,8 @@ flowchart LR
 - **Web app** (`frontend/`): Next.js 14 App Router. Pages call the API from the browser with a token kept in localStorage.
 - **API** (`backend/app/api/`): FastAPI routes. `core/deps.py` holds every access rule: `get_current_user`, `require_role`, `visible_cases` and `visible_sars`.
 - **Services** (`backend/app/services/`): risk checks, drafting, scoring, review and cross-case analysis.
-- **Template search** (`template_store.py`): TF-IDF over the built-in writing guides, in the API's own process. No vector database is needed.
+- **Pipeline** (`services/pipeline.py`): `manage.py work` imports, screens, drafts and reminds every 30 seconds. Run one copy only.
+- **Detection model** (`services/detection_model.py`): gradient-boosted trees in a plain `.npz` file, trained by `backend/ml/train_detection.py`.
 - **Database**: SQLite in `backend/aegis.db`, or Postgres through `DATABASE_URL`. Alembic owns the tables.
 - **Audit log**: middleware records API requests with the user and the result.
 
@@ -22,9 +25,17 @@ flowchart LR
 
 1. Check that the user may see the case.
 2. Load the customer, accounts and transactions, and run the risk checks.
-3. Pick the closest writing guides.
-4. Write the narrative, with OpenAI if a key is set, otherwise from the data.
+3. Write the narrative from that data.
+4. Check every cited transaction and the totals against the records. If anything differs, stop and save nothing.
 5. Store the report, its quality score and its detected patterns.
+
+## The automatic pipeline
+
+1. Read each CSV in the inbox. A file is saved whole or not at all.
+2. Check each customer who has new transactions, looking back 30 days. The model scores the latest five.
+3. One high-severity finding, or two of any kind, opens a case and drafts a report. New activity replaces a draft nobody has decided on.
+4. Everything else is dismissed and recorded. Dismissals with a finding, and a random 5% of the rest, go to a person to check.
+5. Remind the admins at once and then every 24 hours. After three reminders, also email `ESCALATION_EMAIL`. Emails never name the customer.
 
 ## API
 
@@ -36,7 +47,9 @@ flowchart LR
 | `GET /api/cases/customers`, `POST /api/cases/` | Analyst, admin |
 | `POST /api/sar/generate` | Analyst, admin |
 | `GET /api/sar/`, `GET /api/sar/{id}` | All roles, within what they may see |
-| `POST /api/sar/{id}/approve` | Admin who didn't write it |
+| `POST /api/sar/{id}/decision`, `POST /api/sar/{id}/approve` | Admin who didn't write it |
+| `GET /api/sar/{id}/package` | Admin, once approved |
+| `GET /api/approvals/`, `POST /api/approvals/spot-checks/{id}`, `POST /api/approvals/clear-error` | Admin |
 | `GET /api/risk/analyze/{case_id}` | All roles, within what they may see |
 | `POST /api/risk/sar/{id}/simulate`, `GET /api/risk/sar/{id}/readiness` | All roles, within what they may see |
 | `GET /api/risk/intelligence/cross-case` | Auditor, admin |
@@ -52,6 +65,11 @@ Read from `.env` in the project root.
 |---|---|
 | `JWT_SECRET` | Created by `setup.sh`. Without it, sign-ins end when the API restarts |
 | `DATABASE_URL` | `backend/aegis.db` |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | No key; `gpt-4o-mini` |
+| `INBOX_DIR` | `inbox/` in the project root |
+| `REMIND_EVERY_HOURS`, `ESCALATE_AFTER_REMINDERS` | 24, 3 |
+| `SPOT_CHECK_RATE` | 0.05 |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | No email; port 587 |
+| `ESCALATION_EMAIL` | None |
+| `APP_URL` | `http://localhost:3000`, used for links in emails |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | 1440 |
 | `BACKEND_CORS_ORIGINS` | `["http://localhost:3000", "http://127.0.0.1:3000"]` |

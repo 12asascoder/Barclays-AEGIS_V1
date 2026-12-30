@@ -19,14 +19,16 @@ AEGIS drafts a report from the case evidence, scores it, and tests it the way a 
 
 ## From case to report
 
-<p align="center"><img src="docs/readme/pipeline.svg" width="900" alt="A case becomes a report in six steps: case, detect, draft, score, review, approve"></p>
+<p align="center"><img src="docs/readme/pipeline.svg" width="900" alt="Transactions become a report in six steps: import, detect, draft, score, review, approve"></p>
 
-1. **Case.** An analyst opens a case and links the customer.
-2. **Detect.** Six checks read the customer's transactions for structuring, layering, unusual speed, mismatched income, risky places and risky counterparties.
-3. **Draft.** AEGIS writes the narrative from the case data and cites the transactions it used.
+1. **Import.** AEGIS picks up new transaction files from the `inbox/` folder.
+2. **Detect.** AEGIS's own model and six fixed rules read each customer's recent transactions. Anything suspicious opens a case.
+3. **Draft.** AEGIS writes the narrative from the case data, cites the transactions it used, and checks every figure against the records.
 4. **Score.** The Compliance Quality Index measures evidence, completeness, confidence and traceability.
 5. **Review.** Six weighted checks, modelled on a regulatory review, grade the draft from A+ to F and list the gaps.
-6. **Approve.** An admin who didn't write the report signs it off.
+6. **Approve.** AEGIS reminds the admins until one of them approves the report, sends it back or rejects it.
+
+Steps 1 to 5 run by themselves. Step 6 is always a person. Analysts can still open a case and draft a report by hand.
 
 ## Run it
 
@@ -63,9 +65,31 @@ These passwords are public. Don't use the demo data on a server other people can
 
 AEGIS groups reports that read alike, flags patterns that are rising, and points out customers who keep coming back.
 
-## Optional: OpenAI drafts
+## Let it run by itself
 
-AEGIS works without an AI account. To have a model write a fuller narrative, set `OPENAI_API_KEY` in `.env` and restart. Case facts, including the customer's name, transaction IDs, dates and amounts, are then sent to OpenAI.
+`./start.sh` also starts the automatic pipeline. Drop a CSV into `inbox/` and AEGIS imports it within about 30 seconds:
+
+```csv
+txn_id,account_id,amount,type,timestamp,direction,counterparty,country,customer_id,customer_name
+T-1001,ACC-77,9400,cash_deposit,2026-12-01T10:30:00,in,J Smith,United Kingdom,CUST-77,Harbour Lane Trading Ltd
+```
+
+The first five columns are required. A new account also needs `customer_id` and `customer_name`. Files that can't be read go to `inbox/failed/` with the reason beside them.
+
+Reports wait under **Approvals**. AEGIS also asks a person to check some of the customers it dismissed. Reminders appear in the app; add your mail server to `.env` to get them by email too. Approved reports come with a filing package to download. AEGIS never sends anything to a regulator.
+
+## Its own model
+
+The detection model is trained from scratch on IBM's synthetic laundering data and runs on your machine. No case data goes to an outside AI service.
+
+It was tested on accounts and days it had never seen:
+
+| Same number of alerts (11,326) | Laundering found, out of 492 |
+|---|---|
+| Fixed rules | 157 |
+| AEGIS's model | 308 |
+
+That is about twice as many, but still mostly false alarms: around 97 in 100. In daily use the model alerts far less often, on roughly the top 1% of accounts. At that setting it found 40 of the 492, and about 1 alert in 9 was right. The rules run beside it. The model needs at least five transactions in five days, and about a third of the laundering in the data fell below that, so only the rules look at those accounts. These numbers come from synthetic data, so test it on your own before relying on it. [How to train it](backend/ml/README.md).
 
 ## What it can't tell you
 

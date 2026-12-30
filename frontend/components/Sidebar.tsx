@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/AuthContext'
 
 const menuItems: { name: string; icon: string; path: string; roles?: string[] }[] = [
   { name: 'Dashboard', icon: '📊', path: '/dashboard' },
+  { name: 'Approvals', icon: '✅', path: '/approvals', roles: ['admin'] },
   { name: 'Case Review', icon: '💼', path: '/cases' },
   { name: 'SAR Management', icon: '📄', path: '/sar' },
   { name: 'Intelligence', icon: '🧠', path: '/intelligence', roles: ['auditor', 'admin'] },

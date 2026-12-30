@@ -64,7 +64,19 @@ export const sarAPI = {
   list: () => api.get('/sar/'),
   get: (id: number) => api.get(`/sar/${id}`),
   generate: (caseId: number) => api.post('/sar/generate', { case_id: caseId }),
-  approve: (id: number) => api.post(`/sar/${id}/approve`),
+  decide: (id: number, decision: string, note: string) => api.post(`/sar/${id}/decision`, { decision, note }),
+  package: (id: number) => api.get(`/sar/${id}/package`, { responseType: 'blob' }),
+}
+
+export const DECISIONS: Record<string, string> = {
+  pending: 'Waiting for approval', approved: 'Approved', returned: 'Sent back', rejected: 'Rejected', replaced: 'Replaced by a newer draft',
+}
+
+// Approvals API
+export const approvalsAPI = {
+  inbox: () => api.get('/approvals/'),
+  clearError: () => api.post('/approvals/clear-error'),
+  answerCheck: (id: number, agree: boolean) => api.post(`/approvals/spot-checks/${id}`, { agree }),
 }
 
 // Dashboard API

@@ -4,7 +4,7 @@ const cell = (v: unknown) => {
   return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`
 }
 
-export function downloadFile(name: string, text: string, type = 'text/plain') {
+export function downloadFile(name: string, text: string | Blob, type = 'text/plain') {
   const url = URL.createObjectURL(new Blob([text], { type }))
   const a = Object.assign(document.createElement('a'), { href: url, download: name })
   a.click()
