@@ -65,6 +65,7 @@ def test_file_becomes_a_report_and_only_a_person_can_approve_it(db):
     assert inbox["pending"][0]["reminders_sent"] == 1 and inbox["pending"][0]["approved"] is False
     assert [c["customer"]["customer_id"] for c in inbox["spot_checks"]] == ["C-OK"]
     assert inbox["pipeline"]["running"]
+    assert "aegis-pipeline" in {u["username"] for u in client.get("/api/admin/users", headers=admin()).json()}
 
     assert db.query(models.CQIScore).one().evidence_coverage == 1.0
 
@@ -177,7 +178,7 @@ def test_checks_are_reminded_even_with_no_report_waiting(db, monkeypatch):
     drop("a.csv", ORDINARY)
     pipeline.run_once(db)
     pipeline.run_once(db)
-    assert len(sent) == 1 and "1 dismissal(s) need a check" in sent[0][2]
+    assert len(sent) == 1 and "1 other item(s) need a check" in sent[0][2]
     db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").update({"timestamp": datetime.utcnow() - timedelta(hours=25)})
     db.commit()
     pipeline.run_once(db)

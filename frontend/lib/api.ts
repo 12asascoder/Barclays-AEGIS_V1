@@ -27,6 +27,7 @@ api.interceptors.response.use(undefined, (error) => {
     localStorage.removeItem('aegis_user')
     globalThis.location.assign('/login')
   }
+  if (error.response?.data?.detail === 'Set up two-step sign-in to continue' && globalThis.location.pathname !== '/account') globalThis.location.assign('/account')
   return Promise.reject(error)
 })
 
@@ -39,16 +40,21 @@ export const errorText = (err: any, fallback: string): string => {
 
 // Auth API
 export const authAPI = {
-  login: (username: string, password: string) => {
+  login: (username: string, password: string, code = '') => {
     const formData = new FormData()
     formData.append('username', username)
     formData.append('password', password)
+    formData.append('code', code)
     return api.post('/auth/login', formData, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     })
   },
   register: (data: any) => api.post('/auth/register', data),
   changePassword: (current_password: string, new_password: string) => api.post('/auth/password', { current_password, new_password }),
+  twoStep: () => api.get('/auth/two-step'),
+  setUpTwoStep: (password: string) => api.post('/auth/two-step/setup', { password }),
+  turnOnTwoStep: (code: string) => api.post('/auth/two-step/on', { code }),
+  turnOffTwoStep: (password: string, code: string) => api.post('/auth/two-step/off', { password, code }),
 }
 
 // Cases API
@@ -80,6 +86,7 @@ export const approvalsAPI = {
   inbox: () => api.get('/approvals/'),
   clearError: () => api.post('/approvals/clear-error'),
   answerCheck: (id: number, agree: boolean) => api.post(`/approvals/spot-checks/${id}`, { agree }),
+  answerSanctions: (ids: number[], same: boolean) => api.post('/approvals/sanctions', { ids, same }),
 }
 
 // Dashboard API
@@ -97,4 +104,5 @@ export const adminAPI = {
   listUsers: () => api.get('/admin/users'),
   setActive: (userId: number, active: boolean) => api.post(`/admin/users/${userId}/${active ? 'activate' : 'deactivate'}`),
   resetPassword: (userId: number, new_password: string) => api.post(`/admin/users/${userId}/password`, { new_password }),
+  resetTwoStep: (userId: number) => api.post(`/admin/users/${userId}/two-step-reset`),
 }

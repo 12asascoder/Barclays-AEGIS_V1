@@ -33,6 +33,12 @@ export default function ApprovalsPage() {
     setBusy(false)
   }
 
+  // One card for each name, with every listed party it resembles
+  const parties = Object.values((data?.sanctions ?? []).reduce((all: Record<string, any[]>, m: any) => {
+    (all[`${m.customer_id}|${m.name}|${m.is_customer}`] ??= []).push(m)
+    return all
+  }, {})) as any[][]
+
   return (
     <ProtectedRoute>
       <div className="max-w-5xl mx-auto space-y-10 animate-fade-in">
@@ -70,6 +76,38 @@ export default function ApprovalsPage() {
                     </p>
                   </div>
                   <Link href={`/sar/${s.id}`} className="glossy-button">Read and decide</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section aria-labelledby="names" className="space-y-4">
+            <div>
+              <h2 id="names" className="text-xl font-bold font-outfit">Sanctions list matches ({parties.length})</h2>
+              <p className="text-sm text-slate-400 mt-1">{data.sanctions_lists.length
+                ? `Names are compared with ${data.sanctions_lists.map((s: any) => `${s.source} (${s.names.toLocaleString()} names, loaded ${since(s.fetched_at)} ago)`).join(', ')}.`
+                : 'No sanctions lists are loaded, so names are not being checked. An administrator of this computer can run: backend/venv/bin/python backend/manage.py update-sanctions'}</p>
+              {data.sanctions_lists.some((s: any) => Date.now() - new Date(s.fetched_at + 'Z').getTime() > 3 * 86_400_000) && <p role="alert" className="text-sm text-amber-300 mt-1">A list is more than three days old, so recent additions may be missed.</p>}
+            </div>
+            <ul className="space-y-3">
+              {parties.map((group) => (
+                <li key={group[0].id} className="rounded-2xl border border-white/10 p-6 space-y-4">
+                  <div>
+                    <h3 className="font-semibold text-lg">{group[0].name}</h3>
+                    <p className="text-sm text-slate-400">{group[0].is_customer ? 'Your customer' : `Dealt with your customer ${group[0].customer}`}. Is this one of the listed parties below?</p>
+                  </div>
+                  <ul className="divide-y divide-white/5">
+                    {group.map((m) => (
+                      <li key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-4 text-sm">
+                        <div className="min-w-0 flex-1 basis-80">
+                          <p className="font-semibold">{m.listed_name}</p>
+                          <p className="text-slate-400 break-words">{m.source} list, reference {m.ref}. {(m.score * 100).toFixed(0)}% similar. {m.details}</p>
+                        </div>
+                        <button disabled={busy} onClick={() => run(() => approvalsAPI.answerSanctions([m.id], true))} className={quiet}>Yes, draft a report</button>
+                      </li>
+                    ))}
+                  </ul>
+                  <button disabled={busy} onClick={() => run(() => approvalsAPI.answerSanctions(group.map((m) => m.id), false))} className={quiet}>{group.length === 1 ? 'No, someone else' : 'No, none of these'}</button>
                 </li>
               ))}
             </ul>

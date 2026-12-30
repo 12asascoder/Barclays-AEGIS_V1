@@ -72,7 +72,7 @@ class TokenData(BaseModel):
 class UserRead(BaseModel):
     id: int
     username: str
-    email: EmailStr
+    email: str  # already checked when it was saved
     full_name: Optional[str]
     role: Role
     is_active: bool

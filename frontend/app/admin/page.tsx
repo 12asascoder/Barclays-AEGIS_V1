@@ -71,10 +71,11 @@ export default function AdminPage() {
                   <tr key={u.id}>
                     <td className="px-6 py-4"><div className="font-semibold">{u.full_name || u.username}</div><div className="text-slate-500">{u.email}</div></td>
                     <td className="px-6 py-4 capitalize">{u.role}</td>
-                    <td className={`px-6 py-4 ${u.is_active ? 'text-emerald-400' : 'text-slate-500'}`}>{u.is_active ? 'Active' : 'Deactivated'}</td>
+                    <td className={`px-6 py-4 ${u.is_active ? 'text-emerald-400' : 'text-slate-500'}`}>{u.is_active ? 'Active' : 'Deactivated'}{u.two_step_on && <div className="text-slate-400">Two-step on</div>}</td>
                     <td className="px-6 py-4 text-right">
                       {u.id !== user?.id && u.username !== 'aegis-pipeline' && (<div className="flex justify-end gap-2">
                         <button onClick={() => { setResetting(u); setError(''); setNotice('') }} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">Reset password</button>
+                        {u.two_step_on && <button onClick={() => run(() => adminAPI.resetTwoStep(u.id), `Two-step sign-in turned off for ${u.username}, who can now sign in with their password alone`)} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">Reset two-step</button>}
                         <button onClick={() => run(() => adminAPI.setActive(u.id, !u.is_active), `${u.username} ${u.is_active ? 'deactivated' : 'activated'}`)} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">
                           {u.is_active ? 'Deactivate' : 'Activate'}
                         </button>

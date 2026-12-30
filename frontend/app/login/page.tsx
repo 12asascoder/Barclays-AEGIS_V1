@@ -12,6 +12,8 @@ import Scene3D from '@/components/Scene3D'
 export default function LoginPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [needsCode, setNeedsCode] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const { login } = useAuth()
@@ -23,9 +25,10 @@ export default function LoginPage() {
     setLoading(true)
 
     try {
-      await login(username, password)
-      router.push('/dashboard')
+      if (await login(username, password, code)) router.push('/dashboard')
+      else setNeedsCode(true)
     } catch (err: any) {
+      setCode('')
       setError(errorText(err, 'Sign-in failed. Check your username and password.'))
     } finally {
       setLoading(false)
@@ -59,6 +62,24 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            {needsCode ? (
+              <div className="space-y-2 text-sm">
+                <label htmlFor="code" className="block font-semibold">Code from your authenticator app</label>
+                <input
+                  id="code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-lg tracking-widest focus:border-blue-500/50 outline-none"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                  maxLength={40}
+                  disabled={loading}
+                />
+                <p className="text-slate-400">Lost your phone? Enter one of your backup codes, or ask an admin to reset two-step sign-in.</p>
+                <button type="button" onClick={() => { setNeedsCode(false); setCode(''); setPassword(''); setError('') }} className="text-blue-400 hover:underline">Use a different account</button>
+              </div>
+            ) : (<>
             <div className="space-y-2">
               <label className="stat-label flex items-center gap-2">
                 <UserIcon className="w-3 h-3" />
@@ -99,6 +120,7 @@ export default function LoginPage() {
               </div>
             </div>
 
+            </>)}
             <button
               type="submit"
               disabled={loading}

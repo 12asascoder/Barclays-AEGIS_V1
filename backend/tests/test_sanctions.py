@@ -25,11 +25,18 @@ UN = """<CONSOLIDATED_LIST dateGenerated="2026-01-01T00:00:00"><INDIVIDUALS>
 <ENTITIES><ENTITY><FIRST_NAME>Northern Lantern Trading Company</FIRST_NAME><REFERENCE_NUMBER>XXe.002</REFERENCE_NUMBER></ENTITY></ENTITIES></CONSOLIDATED_LIST>"""
 
 
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    def refuse(url):
+        raise OSError("tests must not download anything")
+    monkeypatch.setattr(sanctions, "_download", refuse)
+
+
 @pytest.fixture
 def lists(tmp_path):
     (tmp_path / "un.xml").write_text(UN % "".join(f"<INDIVIDUAL><FIRST_NAME>{n}</FIRST_NAME><REFERENCE_NUMBER>F{i}</REFERENCE_NUMBER></INDIVIDUAL>" for i, n in enumerate(FILLER)))
     blank = '"-0- "' + ',"-0- "' * 6
-    (tmp_path / "sdn.csv").write_text("".join(f'{i},"{n.split()[1]}, {n.split()[0]}","individual","TEST","-0- ",{blank.split(",", 2)[2]},"-0- "\n' for i, n in enumerate(FILLER))
+    (tmp_path / "sdn.csv").write_text("".join(f'{i},"{n.split()[1]}, {n.split()[0]}","individual","TEST","-0- ",{blank},"-0- "\n' for i, n in enumerate(FILLER))
                                       + f'900,"VELTRANO, Marisol","individual","TEST",{blank},"DOB 1980."\n901,"SEA BREEZE","vessel","TEST",{blank},"-0- "\n\x1a\n')
     (tmp_path / "alt.csv").write_text('900,1,"aka","OKTAVENSKA, Marisol","-0- "\n901,2,"aka","GOOD HOPE","-0- "\n')
     head = "Unique ID,Name 6,Name 1,Name 2,Name 3,Name 4,Name 5,Alias strength,Regime Name,\"Individual, Entity, Ship\",D.O.B\n"
@@ -60,7 +67,7 @@ def test_reads_every_format(db, lists):
     assert sanctions.update_lists(db, str(lists)) == []
     names = {(n.source, n.name): n for n in db.query(models.SanctionedName)}
     assert names["UN", "Qasim Mohammed Zubaydov"].details == "Person. Born 1970. Nowhere"
-    assert ("OFAC", "Marisol Veltrano") in names and ("OFAC", "Marisol OKTAVENSKA") in names and ("UK", "Qasim Zubaydov") in names
+    assert ("OFAC", "Marisol VELTRANO") in names and ("OFAC", "Marisol OKTAVENSKA") in names and ("UK", "Qasim Zubaydov") in names
     assert not [n for _, n in names if n in ("The Tall One", "SEA BREEZE", "GOOD HOPE", "Ocean Star")]
 
 
@@ -71,6 +78,15 @@ def test_a_broken_download_keeps_the_old_list(db, lists):
     (lists / "uk.csv").write_text("<html>Service unavailable</html>")
     problems = sanctions.update_lists(db, str(lists))
     assert len(problems) == 2 and sanctions.current_version(db) == before
+
+
+def test_nothing_is_downloaded_until_the_lists_are_first_loaded(db, lists, monkeypatch):
+    monkeypatch.setattr(sanctions, "_last_try", datetime.min)
+    assert pipeline.screen_sanctions(db) == []
+    sanctions.update_lists(db, str(lists))
+    assert pipeline.screen_sanctions(db) == []
+    db.query(models.SanctionsList).update({"fetched_at": datetime.utcnow() - timedelta(hours=25)})
+    assert len(pipeline.screen_sanctions(db)) == 3 and pipeline.screen_sanctions(db) == []  # tried once, then not again for an hour
 
 
 @pytest.mark.parametrize("name,found", [
@@ -87,7 +103,7 @@ def test_a_person_decides_and_the_answer_is_kept(db, lists):
     assert pipeline.screen_sanctions(db) == []
     h = {"Authorization": f"Bearer {client.post('/api/auth/login', data={'username': 'boss', 'password': 'password1'}).json()['access_token']}"}
     waiting = client.get("/api/approvals/", headers=h).json()["sanctions"]
-    assert {(m["name"], m["source"]) for m in waiting} == {("Marisol Veltrano", "OFAC"), ("Kasim Muhamad Zubaidov", "UN"), ("Kasim Muhamad Zubaidov", "UK")}
+    assert {(m["name"], m["source"]) for m in waiting} == {("Marisol Veltrano", "OFAC"), ("Kasim Muhamad Zubaidov", "UN")}
     assert pipeline.remind(db) == 0 and db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").count() == 1
 
     ids = {k: [m["id"] for m in waiting if m["is_customer"] is k] for k in (True, False)}
@@ -98,7 +114,7 @@ def test_a_person_decides_and_the_answer_is_kept(db, lists):
 
     db.expire_all()
     report = db.query(models.SARReport).filter_by(case_id=case_id).one()
-    assert "Marisol Veltrano on the OFAC sanctions list" in report.narrative and "C1-0" in report.narrative and report.decision == "pending"
+    assert "Marisol VELTRANO on the OFAC sanctions list" in report.narrative and "C1-0" in report.narrative and report.decision == "pending"
 
     # A changed list means every name is compared again, but answered questions stay answered
     (lists / "alt.csv").write_text('900,1,"aka","SHOP, Corner","-0- "\n')

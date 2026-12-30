@@ -12,7 +12,9 @@ interface User {
 interface AuthContextType {
   user: User | null
   token: string | null
-  login: (username: string, password: string) => Promise<void>
+  /** False when the password was right but a code is needed too */
+  login: (username: string, password: string, code?: string) => Promise<boolean>
+  startSession: (token: string) => void
   logout: () => void
   isAuthenticated: boolean
   ready: boolean
@@ -42,10 +44,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setReady(true)
   }, [])
 
-  const login = async (username: string, password: string) => {
-    const response = await authAPI.login(username, password)
-    const { access_token } = response.data
-    
+  const startSession = (access_token: string) => {
     // Decode token to get user info (simple JWT decode - in prod use a library)
     const payload = JSON.parse(atob(access_token.split('.')[1]))
     const userData = {
@@ -64,6 +63,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }
 
+  const login = async (username: string, password: string, code = '') => {
+    const { data } = await authAPI.login(username, password, code)
+    if (data.two_step_required) return false
+    startSession(data.access_token)
+    return true
+  }
+
   const logout = () => {
     setToken(null)
     setUser(null)
@@ -74,7 +80,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   const contextValue = useMemo(
-    () => ({ user, token, login, logout, isAuthenticated: !!token, ready }),
+    () => ({ user, token, login, startSession, logout, isAuthenticated: !!token, ready }),
     [user, token, ready]
   )
 
