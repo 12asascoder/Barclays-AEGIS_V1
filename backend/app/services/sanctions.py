@@ -29,7 +29,9 @@ SOURCES = {
     "UK": {"uk.csv": "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"},
 }
 MAX_BYTES = 200_000_000
+RULES = 2
 THRESHOLD = 0.82
+RARE_ENOUGH = 12  # measured on the real lists: lower finds more short names and asks more needless questions
 
 
 # 1. Read the lists. Each reader gives (published, [(ref, name, details)])
@@ -198,13 +200,17 @@ class Matcher:
 
     def score(self, a, b) -> float:
         """0-1: how much of both names is shared, rare words counting most"""
-        shared, left = 0.0, list(b)
+        shared, left, every = 0.0, list(b), len(a) > 1
         for w in sorted(a, key=self._w, reverse=True):
             best = max(left, key=lambda x: _alike(w, x), default=None)
-            if best and (alike := _alike(w, best)):
+            alike = _alike(w, best) if best else 0.0
+            every = every and alike >= 0.9
+            if alike:
                 shared += alike * (self._w(w) + self._w(best))
                 left.remove(best)
-        return shared / (sum(map(self._w, a)) + sum(map(self._w, b)))
+        score = shared / (sum(map(self._w, a)) + sum(map(self._w, b)))
+        # Payments often leave out middle names. If all that was given fits, and is unusual enough, ask
+        return max(score, THRESHOLD) if every and sum(map(self._w, a)) >= RARE_ENOUGH else score
 
     def find(self, name: str) -> list[tuple[float, object]]:
         """The best match for each listed party, strongest first"""
@@ -230,7 +236,8 @@ _matcher = None, None
 
 def current_version(db) -> str | None:
     parts = [f"{s.source}:{s.version}" for s in db.query(models.SanctionsList).order_by(models.SanctionsList.source)]
-    return hashlib.sha256("|".join(parts).encode()).hexdigest() if parts else None
+    # New matching rules mean every name is compared again. Raise RULES when changing how names are compared
+    return hashlib.sha256("|".join([*parts, f"{RULES}:{THRESHOLD}:{RARE_ENOUGH}"]).encode()).hexdigest() if parts else None
 
 
 def check_new(db) -> int:

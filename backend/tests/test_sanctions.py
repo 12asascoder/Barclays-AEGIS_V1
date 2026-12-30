@@ -97,6 +97,19 @@ def test_names(name, found):
     assert bool(sanctions.Matcher(listed).find(name)) is found
 
 
+def test_a_missing_middle_name_still_asks_when_the_name_is_unusual():
+    crowd = [N(source="UN", ref=str(i), name=f"Olga Common{'bcdfgklmnp'[i % 10]}{i}", details="") for i in range(3000)]
+    find = sanctions.Matcher(crowd + [N(source="UN", ref="x", name="Qasim Harith Dawud Zubaydov", details="")]).find
+    assert [n.ref for _, n in find("Qasim Zubaydov")] == ["x"] and not find("Olga Zubaydov")
+
+
+def test_new_matching_rules_mean_a_new_check(db, lists, monkeypatch):
+    sanctions.update_lists(db, str(lists))
+    before = sanctions.current_version(db)
+    monkeypatch.setattr(sanctions, "RULES", sanctions.RULES + 1)
+    assert sanctions.current_version(db) != before
+
+
 def test_a_person_decides_and_the_answer_is_kept(db, lists):
     assert sanctions.check_new(db) == 0  # no lists yet
     sanctions.update_lists(db, str(lists))
