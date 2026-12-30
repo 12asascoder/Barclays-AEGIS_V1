@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/AuthContext'
 
-const menuItems = [
+const menuItems: { name: string; icon: string; path: string; roles?: string[] }[] = [
   { name: 'Dashboard', icon: '📊', path: '/dashboard' },
   { name: 'Case Review', icon: '💼', path: '/cases' },
   { name: 'SAR Management', icon: '📄', path: '/sar' },
@@ -12,6 +12,10 @@ const menuItems = [
   { name: 'Audit Trail', icon: '🛡️', path: '/audit', roles: ['auditor', 'admin'] },
   { name: 'Users', icon: '👥', path: '/admin', roles: ['admin'] },
 ]
+
+/** Whether a role may open a page. The API enforces the same rules on the data. */
+export const canOpen = (pathname: string, role = '') =>
+  menuItems.every((i) => !pathname.startsWith(i.path) || !i.roles || i.roles.includes(role))
 
 export default function Sidebar() {
   const pathname = usePathname()
@@ -28,7 +32,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-2">
-        {menuItems.filter((i) => !i.roles || i.roles.includes(user?.role ?? '')).map((item) => {
+        {menuItems.filter((i) => canOpen(i.path, user?.role)).map((item) => {
           const isActive = pathname.startsWith(item.path)
           return (
             <Link 

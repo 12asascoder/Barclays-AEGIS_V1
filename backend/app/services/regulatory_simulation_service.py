@@ -106,6 +106,7 @@ class RegulatorySimulator:
                     "note": f"Excellent {requirement_name.replace('_', ' ')} coverage"
                 })
         
+        total_score = round(total_score, 4)  # keep 0.7999999 from missing the 0.80 grade
         results["overall_defensibility_score"] = total_score
         results["grade"] = self._assign_grade(total_score)
         results["regulatory_readiness"] = self._assess_readiness(total_score, len(results["gaps"]))

@@ -18,6 +18,7 @@ export function review(text: string) {
     score += s * weight
     if (s < 0.7) gaps++
   }
+  score = Math.round(score * 1e4) / 1e4
   const grade = [[0.9, 'A+'], [0.85, 'A'], [0.8, 'B+'], [0.75, 'B'], [0.7, 'C+'], [0.65, 'C'], [0.6, 'D']].find(([min]) => score >= (min as number))?.[1] ?? 'F'
   const verdict = score >= 0.85 && !gaps ? 'Ready to file'
     : score >= 0.75 && gaps <= 1 ? 'Needs minor revisions'

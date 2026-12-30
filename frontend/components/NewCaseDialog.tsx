@@ -35,7 +35,7 @@ export default function NewCaseDialog({ onClose, onCreated }: { onClose: () => v
       <h2 id="new-case" className="text-2xl font-bold font-outfit mb-6">New case</h2>
       <form onSubmit={submit} className="space-y-5">
         <label className="block text-sm">Reference
-          <input name="case_ref" required minLength={3} maxLength={150} defaultValue={`CASE-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`} className={field} />
+          <input name="case_ref" required minLength={3} maxLength={150} defaultValue={`CASE-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`} className={field} />
         </label>
         <label className="block text-sm">Title
           <input name="title" required minLength={3} maxLength={300} autoFocus className={field} />

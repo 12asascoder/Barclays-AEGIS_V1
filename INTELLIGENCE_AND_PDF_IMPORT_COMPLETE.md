@@ -78,13 +78,13 @@ Each transaction includes:
 
 ### Re-import PDF Data (if needed)
 ```bash
-cd /Users/arnav/Code/AEGIS/AEGIS/backend
+cd backend
 python3 import_all_pdf_transactions.py
 ```
 
 ### Seed Additional Demo Data
 ```bash
-cd /Users/arnav/Code/AEGIS/AEGIS/backend
+cd backend
 python3 seed_demo_data.py
 ```
 
@@ -136,10 +136,10 @@ python3 seed_demo_data.py
 ## 📞 Support
 
 If you need to re-import or have questions:
-- All import scripts are in `/Users/arnav/Code/AEGIS/AEGIS/backend/`
+- All import scripts are in `backend/`
 - Database connection string in `.env` file
 - Frontend running on `http://localhost:3000`
-- Backend API on `http://localhost:8000`
+- Backend API on `http://localhost:3002`
 
 ---
 
