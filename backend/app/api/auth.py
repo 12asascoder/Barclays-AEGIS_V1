@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from .. import schemas, models
 from ..db.session import get_db
 from ..core import security
+from ..core.deps import require_role
 from sqlalchemy.orm import Session
 from ..schemas import UserCreate, Token, UserRead
 from datetime import datetime
@@ -12,7 +13,8 @@ router = APIRouter()
 
 
 @router.post("/register", response_model=UserRead)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+def register(user_in: UserCreate, db: Session = Depends(get_db), current=Depends(require_role("admin"))):
+    """Admins create accounts; there is no public sign-up."""
     # check existing
     existing = db.query(models.User).filter((models.User.username == user_in.username) | (models.User.email == user_in.email)).first()
     if existing:
@@ -34,11 +36,11 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     
     # Audit log the registration
     audit = models.AuditLog(
-        user_id=user.id,
+        user_id=current.id,
         action="USER_REGISTERED",
         entity_type="User",
         entity_id=str(user.id),
-        metadata=f"username={user.username}, role={user.role.value}",
+        meta_data=f"username={user.username}, role={user.role.value}",
         timestamp=datetime.utcnow()
     )
     db.add(audit)
@@ -76,7 +78,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         action="USER_LOGIN",
         entity_type="User",
         entity_id=str(user.id),
-        metadata=f"username={user.username}",
+        meta_data=f"username={user.username}",
         timestamp=datetime.utcnow()
     )
     db.add(audit)

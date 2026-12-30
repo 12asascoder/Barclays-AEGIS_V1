@@ -13,7 +13,7 @@ class Role(str, Enum):
 class UserCreate(BaseModel):
     username: str = Field(..., min_length=3)
     email: EmailStr
-    full_name: Optional[str]
+    full_name: Optional[str] = None
     password: str = Field(..., min_length=8)
     role: Optional[Role] = Role.analyst
 
@@ -39,15 +39,25 @@ class UserRead(BaseModel):
     created_at: datetime
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
 # Case schemas
+class CustomerRead(BaseModel):
+    id: int
+    customer_id: str
+    name: str
+    risk_rating: Optional[int]
+
+    class Config:
+        from_attributes = True
+
+
 class CaseCreate(BaseModel):
-    case_ref: str
-    title: str
-    description: Optional[str]
-    customer_id: Optional[int]
+    case_ref: str = Field(..., min_length=3, max_length=150)
+    title: str = Field(..., min_length=3, max_length=300)
+    description: Optional[str] = None
+    customer_id: Optional[int] = None
 
 
 class CaseRead(BaseModel):
@@ -57,11 +67,12 @@ class CaseRead(BaseModel):
     description: Optional[str]
     status: str
     customer_id: Optional[int]
+    customer: Optional[CustomerRead] = None
     assigned_to: Optional[int]
     created_at: datetime
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
 # SAR schemas
@@ -77,9 +88,39 @@ class SARRead(BaseModel):
     narrative: Optional[str]
     approved: bool
     created_at: datetime
+    case_ref: Optional[str] = None
+    case_title: Optional[str] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
+
+
+class CQIRead(BaseModel):
+    """All values are 0-1."""
+    evidence_coverage: float
+    completeness: float
+    confidence: float
+    traceability: float
+    overall_score: float
+
+    class Config:
+        from_attributes = True
+
+
+class TypologyRead(BaseModel):
+    detection_type: str
+    score: float
+    details: Optional[str]
+
+    class Config:
+        from_attributes = True
+
+
+class SARDetail(SARRead):
+    author_name: Optional[str] = None
+    customer: Optional[CustomerRead] = None
+    cqi: Optional[CQIRead] = None
+    typologies: list[TypologyRead] = []
 
 
 # Audit
@@ -93,13 +134,4 @@ class AuditLogRead(BaseModel):
     timestamp: datetime
 
     class Config:
-        orm_mode = True
-
-
-# Dashboard metrics
-class DashboardMetrics(BaseModel):
-    sar_volume: int
-    average_cqi: float
-    typology_counts: dict
-    risk_score_trend: list
-
+        from_attributes = True

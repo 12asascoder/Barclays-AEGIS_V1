@@ -1,7 +1,10 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import { casesAPI, sarAPI } from '@/lib/api'
+import React, { Suspense, useEffect, useState } from 'react'
+import { casesAPI, errorText, sarAPI } from '@/lib/api'
+import { useAuth } from '@/lib/AuthContext'
+import NewCaseDialog from '@/components/NewCaseDialog'
+import Link from 'next/link'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
@@ -18,18 +21,34 @@ import {
   ShieldCheck
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 export default function CasesPage() {
+  return <Suspense><Cases /></Suspense>
+}
+
+function Cases() {
   const [cases, setCases] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [generatingSar, setGeneratingSar] = useState<number | null>(null)
   const router = useRouter()
+  const searchQuery = useSearchParams().get('q') ?? ''
+  const [query, setQuery] = useState(searchQuery)
+  const [status, setStatus] = useState('all')
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState('')
+  const canEdit = useAuth().user?.role !== 'auditor'
+
+  useEffect(() => setQuery(searchQuery), [searchQuery])
+
+  const shown = cases.filter((c) =>
+    (status === 'all' || c.status === status) &&
+    [c.case_ref, c.title, c.description, c.customer?.name, c.customer?.customer_id].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   
   useEffect(() => {
     casesAPI.list()
       .then((r) => setCases(r.data))
-      .catch((err) => console.error(err))
+      .catch((err) => setError(errorText(err, 'Cases could not be loaded.')))
       .finally(() => setLoading(false))
   }, [])
 
@@ -40,8 +59,7 @@ export default function CasesPage() {
       const newSar = res.data
       router.push(`/sar/${newSar.id}`)
     } catch (error) {
-           console.error('Failed to generate SAR:', error)
-           alert('Failed to generate SAR. Please try again.')
+      setError(errorText(error, 'The report could not be generated. Try again.'))
     } finally {
       setGeneratingSar(null)
     }
@@ -58,11 +76,13 @@ export default function CasesPage() {
             </h1>
             <p className="text-slate-400 mt-1">Review and manage suspicious activity investigation cases.</p>
           </div>
-          <button className="glossy-button flex items-center gap-2">
+          {canEdit && <button onClick={() => setCreating(true)} className="glossy-button flex items-center gap-2">
             <Plus className="w-4 h-4" />
-            New Investigation
-          </button>
+            New case
+          </button>}
         </div>
+        {error && <p role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-sm text-red-300">{error}</p>}
+        {creating && <NewCaseDialog onClose={() => setCreating(false)} onCreated={(c) => router.push(`/cases/${c.id}`)} />}
 
         {/* Toolbar */}
         <div className="flex flex-col sm:flex-row gap-4">
@@ -70,14 +90,21 @@ export default function CasesPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input 
               type="text" 
-              placeholder="Filter by reference, title, or customer..." 
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search cases"
+              placeholder="Search by reference, title or customer" 
               className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-11 pr-4 text-sm focus:border-blue-500/50 outline-none transition-all"
             />
           </div>
-          <button className="px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-white/10 transition-all">
-            <Filter className="w-4 h-4" />
-            Filter
-          </button>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="px-4 py-2.5 bg-dark-800 border border-white/10 rounded-xl text-sm font-medium">
+            <option value="all">All statuses</option>
+            <option value="open">Open</option>
+            <option value="assigned">Assigned</option>
+            <option value="in_review">In review</option>
+            <option value="escalated">Escalated</option>
+            <option value="closed">Closed</option>
+          </select>
         </div>
 
         {/* Case List */}
@@ -88,11 +115,11 @@ export default function CasesPage() {
              </div>
           ) : (
             <AnimatePresence>
-              {cases.map((c, index) => (
+              {shown.map((c, index) => (
                 <motion.div 
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.05 }}
+                  transition={{ delay: Math.min(index, 10) * 0.05 }}
                   key={c.id} 
                   className="glass-card p-6 flex flex-col md:flex-row md:items-center gap-6 group hover:bg-white/[0.03]"
                 >
@@ -109,17 +136,17 @@ export default function CasesPage() {
 
                   <div className="flex items-center gap-12 text-slate-400 text-xs">
                     <div className="flex flex-col">
-                      <span className="stat-label">Customer ID</span>
-                      <span className="text-white font-medium mt-0.5">{c.customer_id || 'N/A'}</span>
+                      <span className="stat-label">Customer</span>
+                      <span className="text-white font-medium mt-0.5">{c.customer?.name || 'Not linked'}</span>
                     </div>
                     <div className="flex flex-col">
                       <span className="stat-label">Assignee</span>
-                      <img src={`https://ui-avatars.com/api/?name=Analyst+${c.assigned_to || 1}&background=random&color=fff`} className="w-6 h-6 rounded-full mt-1 border border-white/10" alt="Avatar" />
+                      <span className="text-white font-medium mt-0.5">{c.assigned_to ? `User ${c.assigned_to}` : 'Unassigned'}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <button 
+                    {canEdit && <button 
                       onClick={() => handleGenerateSar(c.id)}
                       disabled={generatingSar !== null}
                       className={cn(
@@ -133,24 +160,24 @@ export default function CasesPage() {
                         <FilePlus className="w-4 h-4" />
                       )}
                       GENERATE SAR
-                    </button>
-                    <button className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-all">
+                    </button>}
+                    <Link href={`/cases/${c.id}`} aria-label={`Open ${c.case_ref}`} className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-all">
                       <ChevronRight className="w-5 h-5" />
-                    </button>
+                    </Link>
                   </div>
                 </motion.div>
               ))}
             </AnimatePresence>
           )}
 
-          {!loading && cases.length === 0 && (
+          {!loading && shown.length === 0 && (
             <div className="glass-card p-20 text-center space-y-4">
               <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-6">
                 <Briefcase className="w-8 h-8 text-slate-600" />
               </div>
-              <h3 className="text-xl font-bold font-outfit">No active cases found</h3>
-              <p className="text-slate-500">Your investigation queue is currently empty.</p>
-              <button className="glossy-button mx-auto">Create Case</button>
+              <h3 className="text-xl font-bold font-outfit">{cases.length ? 'No matching cases' : 'No cases yet'}</h3>
+              <p className="text-slate-500">{cases.length ? 'Try a different search or status.' : 'Create a case to start an investigation.'}</p>
+              {canEdit && !cases.length && <button onClick={() => setCreating(true)} className="glossy-button mx-auto">New case</button>}
             </div>
           )}
         </div>
@@ -203,10 +230,10 @@ export default function CasesPage() {
 function StatusBadge({ status }: { status: string }) {
   const normalizedStatus = status?.toLowerCase()
   if (normalizedStatus === 'assigned' || normalizedStatus === 'open') {
-     return <span className="flex items-center gap-1.5 text-[10px] font-bold text-blue-400 uppercase tracking-widest bg-blue-400/5 px-2 py-0.5 rounded border border-blue-400/20"><Clock className="w-3 h-3" /> {status}</span>
+     return <span className="flex items-center gap-1.5 text-[10px] font-bold text-blue-400 uppercase tracking-widest bg-blue-400/5 px-2 py-0.5 rounded border border-blue-400/20"><Clock className="w-3 h-3" /> {status?.replace('_', ' ')}</span>
   }
   if (normalizedStatus === 'closed' || normalizedStatus === 'completed') {
-     return <span className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 uppercase tracking-widest bg-emerald-400/5 px-2 py-0.5 rounded border border-emerald-400/20"><CheckCircle2 className="w-3 h-3" /> {status}</span>
+     return <span className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 uppercase tracking-widest bg-emerald-400/5 px-2 py-0.5 rounded border border-emerald-400/20"><CheckCircle2 className="w-3 h-3" /> {status?.replace('_', ' ')}</span>
   }
-  return <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-400/5 px-2 py-0.5 rounded border border-slate-400/20"><AlertCircle className="w-3 h-3" /> {status}</span>
+  return <span className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-slate-400/5 px-2 py-0.5 rounded border border-slate-400/20"><AlertCircle className="w-3 h-3" /> {status?.replace('_', ' ')}</span>
 }

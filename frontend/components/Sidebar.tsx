@@ -2,20 +2,23 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useAuth } from '@/lib/AuthContext'
 
 const menuItems = [
   { name: 'Dashboard', icon: '📊', path: '/dashboard' },
   { name: 'Case Review', icon: '💼', path: '/cases' },
   { name: 'SAR Management', icon: '📄', path: '/sar' },
-  { name: 'Intelligence', icon: '🧠', path: '/intelligence' },
-  { name: 'Audit Trail', icon: '🛡️', path: '/audit' },
+  { name: 'Intelligence', icon: '🧠', path: '/intelligence', roles: ['auditor', 'admin'] },
+  { name: 'Audit Trail', icon: '🛡️', path: '/audit', roles: ['auditor', 'admin'] },
+  { name: 'Users', icon: '👥', path: '/admin', roles: ['admin'] },
 ]
 
 export default function Sidebar() {
   const pathname = usePathname()
+  const { user } = useAuth()
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-72 bg-dark-900 border-r border-white/5 z-40 px-6 py-8 flex flex-col">
+    <aside className="fixed left-0 top-0 h-full w-72 bg-dark-900 border-r border-white/5 z-40 px-6 py-8 flex flex-col print:hidden">
       <div className="mb-12">
         <h1 className="text-3xl font-bold font-outfit tracking-tighter flex items-center gap-2">
           <span className="bg-blue-600 w-10 h-10 rounded-lg flex items-center justify-center text-xl">A</span>
@@ -25,7 +28,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-2">
-        {menuItems.map((item) => {
+        {menuItems.filter((i) => !i.roles || i.roles.includes(user?.role ?? '')).map((item) => {
           const isActive = pathname.startsWith(item.path)
           return (
             <Link 
@@ -45,10 +48,10 @@ export default function Sidebar() {
 
       <div className="mt-auto">
         <div className="glass-card p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-lg shadow-lg">👑</div>
+          <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-lg font-bold uppercase shadow-lg">{user?.username?.[0]}</div>
           <div>
-            <p className="text-sm font-semibold">Administrator</p>
-            <p className="text-[10px] text-slate-400">Security Clearance: L5</p>
+            <p className="text-sm font-semibold">{user?.username}</p>
+            <p className="text-[10px] text-slate-400 capitalize">{user?.role}</p>
           </div>
         </div>
       </div>

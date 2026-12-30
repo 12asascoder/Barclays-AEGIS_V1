@@ -3,9 +3,11 @@
 import React, { useState } from 'react'
 import { useAuth } from '@/lib/AuthContext'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Shield, Lock, User as UserIcon, Loader2, AlertCircle } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { errorText } from '@/lib/api'
+import Scene3D from '@/components/Scene3D'
 
 export default function LoginPage() {
   const [username, setUsername] = useState('')
@@ -24,7 +26,7 @@ export default function LoginPage() {
       await login(username, password)
       router.push('/dashboard')
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Authentication failed. Please check credentials.')
+      setError(errorText(err, 'Sign-in failed. Check your username and password.'))
     } finally {
       setLoading(false)
     }
@@ -36,7 +38,7 @@ export default function LoginPage() {
       <div className="absolute inset-0 z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/10 rounded-full blur-[120px] animate-pulse" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-indigo-600/10 rounded-full blur-[120px] animate-pulse delay-700" />
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 brightness-50 contrast-150" />
+        <Scene3D kind="shield" dark explode={0.9} className="absolute inset-0 w-full h-full opacity-40" label="" />
       </div>
 
       <motion.div 
@@ -53,14 +55,14 @@ export default function LoginPage() {
             <h1 className="text-4xl font-bold font-outfit tracking-tighter">
               AEGIS <span className="premium-gradient-text">Core</span>
             </h1>
-            <p className="text-slate-400 mt-2 font-medium">Secure Operational Intelligence</p>
+            <p className="text-slate-400 mt-2 font-medium">Sign in to your workspace</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
               <label className="stat-label flex items-center gap-2">
                 <UserIcon className="w-3 h-3" />
-                Access Identity
+                Username
               </label>
               <div className="relative group">
                 <input
@@ -68,7 +70,9 @@ export default function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm focus:border-blue-500/50 outline-none transition-all group-hover:border-white/20"
-                  placeholder="Username / ID"
+                  placeholder="Username or email"
+                  autoComplete="username"
+                  aria-label="Username"
                   required
                   disabled={loading}
                 />
@@ -78,7 +82,7 @@ export default function LoginPage() {
             <div className="space-y-2">
               <label className="stat-label flex items-center gap-2">
                 <Lock className="w-3 h-3" />
-                Security Key
+                Password
               </label>
               <div className="relative group">
                 <input
@@ -86,7 +90,9 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm focus:border-blue-500/50 outline-none transition-all group-hover:border-white/20"
-                  placeholder="••••••••••••"
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  aria-label="Password"
                   required
                   disabled={loading}
                 />
@@ -102,7 +108,7 @@ export default function LoginPage() {
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
                 <>
-                  <span className="tracking-widest uppercase text-xs font-black">Authorize Access</span>
+                  <span className="text-sm font-semibold">Sign in</span>
                 </>
               )}
             </button>
@@ -115,22 +121,12 @@ export default function LoginPage() {
               className="mt-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center gap-3 text-red-400"
             >
               <AlertCircle className="w-5 h-5 shrink-0" />
-              <p className="text-xs font-bold uppercase tracking-tight leading-relaxed">{error}</p>
+              <p className="text-sm leading-relaxed">{error}</p>
             </motion.div>
           )}
-
-          <div className="mt-10 pt-8 border-t border-white/5 text-center">
-             <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">System Access Mode</div>
-             <div className="flex gap-2 justify-center">
-                <div className="px-3 py-1 bg-white/5 rounded-full text-[9px] font-black text-slate-400 border border-white/10 uppercase tracking-tighter">Admin Ledger</div>
-                <div className="px-3 py-1 bg-white/5 rounded-full text-[9px] font-black text-slate-400 border border-white/10 uppercase tracking-tighter">Analyst Grid</div>
-             </div>
-          </div>
         </div>
         
-        <p className="mt-8 text-center text-[10px] text-slate-600 font-bold uppercase tracking-[0.3em]">
-          &copy; Barclays AEGIS Protocol • 2024
-        </p>
+<p className="mt-8 text-center text-sm text-slate-500"><Link href="/" className="hover:text-white">Back to the product page</Link></p>
       </motion.div>
     </div>
   )

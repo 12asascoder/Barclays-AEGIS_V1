@@ -89,7 +89,7 @@ class Case(Base):
 
     customer = relationship("Customer", back_populates="cases")
     assigned_to_user = relationship("User", back_populates="cases")
-    sar = relationship("SARReport", back_populates="case", uselist=False)
+    sars = relationship("SARReport", back_populates="case")
 
 
 class SARReport(Base):
@@ -103,8 +103,26 @@ class SARReport(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
-    case = relationship("Case", back_populates="sar")
+    case = relationship("Case", back_populates="sars")
     cqi = relationship("CQIScore", back_populates="sar", uselist=False)
+    author = relationship("User")
+    typologies = relationship("TypologyDetection")
+
+    @property
+    def case_ref(self):
+        return self.case.case_ref
+
+    @property
+    def case_title(self):
+        return self.case.title
+
+    @property
+    def customer(self):
+        return self.case.customer
+
+    @property
+    def author_name(self):
+        return self.author.full_name or self.author.username
 
 
 class CQIScore(Base):

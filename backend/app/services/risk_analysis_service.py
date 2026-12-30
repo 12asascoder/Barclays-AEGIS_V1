@@ -10,7 +10,6 @@ Detects:
 """
 from .. import models
 from sqlalchemy.orm import Session
-from sklearn.cluster import KMeans
 import numpy as np
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
@@ -108,7 +107,7 @@ def analyze_transaction_risk(db: Session, case_id: int) -> Dict[str, Any]:
     
     # Overall risk score
     if risk_profile["detections"]:
-        risk_profile["overall_risk_score"] = np.mean([d["score"] for d in risk_profile["detections"]])
+        risk_profile["overall_risk_score"] = float(np.mean([d["score"] for d in risk_profile["detections"]]))
         risk_profile["risk_level"] = _categorize_risk(risk_profile["overall_risk_score"])
     else:
         risk_profile["overall_risk_score"] = 0.0
@@ -128,7 +127,7 @@ def _detect_structuring(transactions: List) -> float:
     
     if suspicious_count >= 3:
         # Check temporal clustering
-        timestamps = [t.timestamp for t in transactions if 8000 <= t.amount <= THRESHOLD]
+        timestamps = sorted(t.timestamp for t in transactions if 8000 <= t.amount <= THRESHOLD)
         if timestamps:
             time_deltas = [(timestamps[i+1] - timestamps[i]).total_seconds() / 3600 
                            for i in range(len(timestamps)-1)]
@@ -244,21 +243,3 @@ def _categorize_risk(score: float) -> str:
     elif score >= 0.30:
         return "LOW"
     return "MINIMAL"
-
-
-def store_risk_analysis(db: Session, case_id: int, risk_profile: Dict[str, Any]):
-    """Store risk analysis results in database"""
-    # This would create Risk Analysis records
-    # For now, we'll use the existing typology detection table
-    for detection in risk_profile.get("detections", []):
-        typology = models.TypologyDetection(
-            sar_id=None,  # Link to SAR later
-            detection_type=detection["type"],
-            score=detection["score"],
-            details=f"{detection['evidence']} | {detection['recommendation']}",
-            created_at=datetime.utcnow()
-        )
-        db.add(typology)
-    
-    db.commit()
-    return risk_profile

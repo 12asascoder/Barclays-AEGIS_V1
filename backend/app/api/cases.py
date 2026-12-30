@@ -1,33 +1,40 @@
-from fastapi import APIRouter, Depends, HTTPException
 from typing import List
-from ..schemas import CaseCreate, CaseRead
-from ..core.deps import get_current_user, require_role
-from ..db.session import get_db
-from .. import models
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from .. import models
+from ..core.deps import get_current_user, require_role, visible_cases
+from ..db.session import get_db
+from ..schemas import CaseCreate, CaseRead, CustomerRead
 
 router = APIRouter()
 
 
 @router.get("/", response_model=List[CaseRead])
 def list_cases(db: Session = Depends(get_db), user=Depends(get_current_user)):
-    # simple RBAC: analysts see assigned or open, admins see all
-    if user.role.value == "admin":
-        cases = db.query(models.Case).all()
-    else:
-        cases = db.query(models.Case).filter((models.Case.assigned_to == user.id) | (models.Case.status == "open")).all()
-    return cases
+    return visible_cases(db, user).order_by(models.Case.created_at.desc()).all()
 
 
-@router.post("/", response_model=CaseRead)
-def create_case(payload: CaseCreate, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    case = models.Case(
-        case_ref=payload.case_ref,
-        title=payload.title,
-        description=payload.description,
-        customer_id=payload.customer_id,
-    )
+@router.get("/customers", response_model=List[CustomerRead])
+def list_customers(db: Session = Depends(get_db), user=Depends(require_role("analyst"))):
+    return db.query(models.Customer).order_by(models.Customer.name).all()
+
+
+@router.post("/", response_model=CaseRead, status_code=201)
+def create_case(payload: CaseCreate, db: Session = Depends(get_db), user=Depends(require_role("analyst"))):
+    if payload.customer_id is not None and not db.get(models.Customer, payload.customer_id):
+        raise HTTPException(status_code=400, detail="Customer not found")
+    case = models.Case(**payload.model_dump())
     db.add(case)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A case with this reference already exists")
+    db.add(models.AuditLog(user_id=user.id, action="CASE_CREATED", entity_type="Case", entity_id=str(case.id),
+                           meta_data=f"case_ref={case.case_ref}"))
     db.commit()
     db.refresh(case)
     return case
@@ -35,7 +42,7 @@ def create_case(payload: CaseCreate, db: Session = Depends(get_db), user=Depends
 
 @router.get("/{case_id}", response_model=CaseRead)
 def get_case(case_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
-    case = db.query(models.Case).filter(models.Case.id == case_id).first()
+    case = visible_cases(db, user).filter(models.Case.id == case_id).first()
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     return case

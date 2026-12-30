@@ -33,7 +33,6 @@ export default function IntelligencePage() {
       setLoading(true)
       setError(null)
       const response = await api.get('/risk/intelligence/cross-case')
-      console.log('Intelligence API Response:', response.data)
       
       if (response.data.success && response.data.intelligence) {
         setIntelligence(response.data.intelligence)
@@ -71,7 +70,7 @@ export default function IntelligencePage() {
             <p className="text-slate-400 mb-8 max-w-lg mx-auto leading-relaxed">{error}</p>
             <div className="flex justify-center gap-4">
                <button onClick={fetchIntelligence} className="px-6 py-2.5 bg-white/5 border border-white/10 rounded-xl font-bold text-xs hover:bg-white/10 transition-all">TRY AGAIN</button>
-               <button onClick={() => window.history.back()} className="glossy-button">RETURN TO SECURE ZONE</button>
+               <button onClick={() => window.history.back()} className="glossy-button">GO BACK</button>
             </div>
         </div>
       </ProtectedRoute>
@@ -86,7 +85,6 @@ export default function IntelligencePage() {
           <div>
             <div className="flex items-center gap-2 mb-4">
                <div className="px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 text-[10px] font-bold uppercase tracking-widest border border-blue-500/20">Strategic Intel</div>
-               <div className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[10px] font-bold uppercase tracking-widest border border-emerald-500/20">Level 5 Access</div>
             </div>
             <h1 className="text-5xl font-bold font-outfit tracking-tighter">
               Cross-Case <span className="premium-gradient-text">Intelligence</span>
@@ -185,7 +183,7 @@ export default function IntelligencePage() {
                           <p className="text-sm text-slate-400 leading-relaxed mb-4">{threat.description}</p>
                           <div className="flex items-center justify-between pt-4 border-t border-white/5">
                              <span className="text-xs font-bold text-slate-500 uppercase italic">SAR Frequency: <span className="text-white">{threat.frequency} cases</span></span>
-                             <button className="text-red-400 text-[10px] font-bold uppercase tracking-widest flex items-center gap-1 group">
+                             <button onClick={() => document.getElementById('clusters')?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="text-red-400 text-[10px] font-bold uppercase tracking-widest flex items-center gap-1 group">
                                 View Clusters
                                 <ChevronRight className="w-3 h-3 group-hover:translate-x-1 transition-transform" />
                              </button>
@@ -266,7 +264,7 @@ export default function IntelligencePage() {
               </div>
 
               {/* Cluster Map Metadata */}
-              <div className="glass-card p-6 relative overflow-hidden group">
+              <div id="clusters" className="glass-card p-6 relative overflow-hidden group">
                   <div className="relative z-10">
                      <h3 className="text-lg font-bold font-outfit mb-2">Pattern Clusters</h3>
                      <p className="text-xs text-slate-400 mb-6 leading-relaxed">Cross-case grouping of related typologies detected via ML clustering algorithms.</p>

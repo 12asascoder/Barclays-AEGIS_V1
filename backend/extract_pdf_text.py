@@ -11,7 +11,7 @@ except ImportError:
     import PyPDF2
     import pdfplumber
 
-pdf_path = '/Users/arnav/Code/AEGIS/AEGIS/testpdf.pdf'
+pdf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'testpdf.pdf')
 PDF_PASSWORD = '242846433'
 
 print("=" * 100)

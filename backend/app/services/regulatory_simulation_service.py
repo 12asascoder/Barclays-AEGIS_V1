@@ -264,7 +264,7 @@ def simulate_regulatory_review(db: Session, sar_id: int) -> Dict[str, Any]:
         action="REGULATORY_SIMULATION",
         entity_type="SARReport",
         entity_id=str(sar_id),
-        metadata=f"Defensibility Score: {results['overall_defensibility_score']:.2f}, Grade: {results['grade']}, Gaps: {len(results['gaps'])}",
+        meta_data=f"Defensibility Score: {results['overall_defensibility_score']:.2f}, Grade: {results['grade']}, Gaps: {len(results['gaps'])}",
         timestamp=datetime.utcnow()
     )
     db.add(audit)

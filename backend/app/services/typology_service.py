@@ -1,29 +1,38 @@
-from .. import models
-from sklearn.cluster import KMeans
-import numpy as np
+import json
 from datetime import datetime
+
+from .. import models
+from .risk_analysis_service import analyze_transaction_risk
+
+KEYWORD_RULES = [
+    ("structuring", 0.9, ("structur", "split", "smurf"), "Narrative describes structuring"),
+    ("layering", 0.8, ("layer", "obfusc"), "Narrative describes layering"),
+    ("velocity_anomaly", 0.85, ("rapid", "velocity", "many tx"), "Narrative describes high transaction velocity"),
+]
 
 
 def detect_typologies(db, sar_id: int):
+    """Transaction findings first; narrative keywords fill in types the transactions did not show."""
     sar = db.query(models.SARReport).filter(models.SARReport.id == sar_id).first()
     if not sar:
         raise ValueError("SAR not found")
-    # basic rule-based detection using keywords
-    narrative = (sar.narrative or "").lower()
-    detections = []
-    if 'structur' in narrative or 'split' in narrative:
-        detections.append({'type': 'structuring', 'score': 0.9, 'details': 'Detected keywords indicating structuring.'})
-    if 'layer' in narrative or 'obfusc' in narrative:
-        detections.append({'type': 'layering', 'score': 0.8, 'details': 'Possible layering / layering patterns.'})
-    if 'rapid' in narrative or 'velocity' in narrative or 'many tx' in narrative:
-        detections.append({'type': 'velocity_anomaly', 'score': 0.85, 'details': 'High transaction velocity detected.'})
 
-    results = []
-    for d in detections:
-        td = models.TypologyDetection(sar_id=sar.id, detection_type=d['type'], score=d['score'], details=d['details'], created_at=datetime.utcnow())
-        db.add(td)
-        results.append(td)
-    db.commit()
+    found = {}
+    if sar.case_id:
+        for d in analyze_transaction_risk(db, sar.case_id).get("detections", []):
+            found[d["type"]] = (d["score"], d["severity"], d["evidence"])
+    narrative = (sar.narrative or "").lower()
+    for kind, score, stems, evidence in KEYWORD_RULES:
+        if kind not in found and any(s in narrative for s in stems):
+            found[kind] = (score, "MEDIUM", evidence)
+
+    results = [
+        models.TypologyDetection(sar_id=sar.id, detection_type=kind, score=score,
+                                 details=json.dumps({"severity": severity, "evidence": evidence}),
+                                 created_at=sar.created_at or datetime.utcnow())
+        for kind, (score, severity, evidence) in found.items()
+    ]
     for r in results:
-        db.refresh(r)
+        db.add(r)
+    db.commit()
     return results

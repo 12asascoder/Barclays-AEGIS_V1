@@ -7,26 +7,21 @@ Run from the backend/ directory:
 """
 import os
 import sys
-import json
 from datetime import datetime, timedelta
 import random
 
-# Make sure env is loaded
-from dotenv import load_dotenv
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '..', '.env'))
-
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from app.models import (
-    Base, User, Customer, Account, Transaction, Case, SARReport,
-    CQIScore, TypologyDetection, AuditLog, RoleEnum, CaseStatus
+    User, Customer, Account, Transaction, Case, SARReport,
+    TypologyDetection, RoleEnum, CaseStatus
 )
 from app.core.security import hash_password
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5432/aegis")
-engine = create_engine(DATABASE_URL)
-Session = sessionmaker(bind=engine)
-db = Session()
+from app.db.session import get_session
+from app.services.cqi_service import calculate_cqi
+from app.services.typology_service import detect_typologies
+
+random.seed(42)  # same demo data every time
+db = get_session()
 
 print("🌱 Seeding AEGIS demo data...")
 
@@ -98,16 +93,18 @@ def seed_accounts_and_txns(customers):
             db.flush()
             accounts[cid] = acc
 
-            # Add transactions
-            for j in range(random.randint(8, 20)):
-                txn = Transaction(
-                    txn_id=f"TXN-{acc_id}-{j:03d}",
-                    amount=random.uniform(500, 95000),
-                    txn_type=random.choice(["wire_transfer", "cash_deposit", "ach", "check"]),
-                    account_id=acc.id,
-                    timestamp=datetime.utcnow() - timedelta(days=random.randint(1, 90))
-                )
-                db.add(txn)
+            # Transactions follow the pattern each customer's cases describe
+            now = datetime.utcnow()
+            if cid == "CUST-001":    # structuring: deposits just under 10,000, hours apart
+                txns = [(random.uniform(9000, 9500), "cash_deposit", now - timedelta(days=30, hours=-6 * j), "Branch deposit") for j in range(14)]
+            elif cid in ("CUST-002", "CUST-005"):  # layering through offshore wires
+                txns = [(random.uniform(60000, 400000), "wire_transfer", now - timedelta(days=20, hours=-8 * j), random.choice(["Panama", "Cayman Islands", "Hong Kong"])) for j in range(9)]
+            elif cid == "CUST-006":  # velocity: 247 micro-transactions in five days
+                txns = [(random.uniform(300, 460), "ach", now - timedelta(days=12, minutes=-29 * j), "Card settlement") for j in range(247)]
+            else:
+                txns = [(random.uniform(500, 95000), random.choice(["wire_transfer", "cash_deposit", "ach", "check"]), now - timedelta(days=random.randint(1, 90)), None) for _ in range(random.randint(8, 20))]
+            for j, (amount, kind, when, note) in enumerate(txns):
+                db.add(Transaction(txn_id=f"TXN-{acc_id}-{j:03d}", amount=round(amount, 2), txn_type=kind, account_id=acc.id, timestamp=when, meta_data=note))
         else:
             accounts[cid] = existing
     db.commit()
@@ -141,7 +138,7 @@ def seed_cases(customers, users):
                 customer_id=cust.id if cust else None,
                 assigned_to=analyst.id,
                 status=cd["status"],
-                created_at=datetime.utcnow() - timedelta(days=random.randint(2, 25)),
+                created_at=datetime.utcnow() - timedelta(days=random.randint(4, 55)),
                 description=f"Automated alert triggered for {cd['title']}. Under investigation per standard AML protocol."
             )
             db.add(case)
@@ -211,16 +208,9 @@ def seed_sars(cases, users):
             db.add(sar)
             db.flush()
 
-            # CQI Score
-            cqi = CQIScore(
-                sar_id=sar.id,
-                evidence_coverage=random.uniform(60, 95),
-                completeness=random.uniform(65, 98),
-                confidence=random.uniform(55, 90),
-                traceability=random.uniform(70, 95),
-                overall_score=random.uniform(65, 92),
-            )
-            db.add(cqi)
+            db.commit()
+            calculate_cqi(db, sar.id)
+            detect_typologies(db, sar.id)
 
             sars[sar_ref] = sar
             print(f"  ✓ SAR: {sar_ref}")
@@ -229,41 +219,13 @@ def seed_sars(cases, users):
     db.commit()
     return sars
 
-# ── 6. Typology Detections ────────────────────────────────────────────────────
-def seed_typologies(sars):
-    typology_types = [
-        "structuring", "layering", "velocity_anomaly",
-        "income_mismatch", "geographic_risk", "counterparty_risk"
-    ]
-    severities = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
-
-    for sar_ref, sar in sars.items():
-        existing = db.query(TypologyDetection).filter(TypologyDetection.sar_id == sar.id).first()
-        if not existing:
-            # Add 1-3 typology detections per SAR
-            for _ in range(random.randint(1, 3)):
-                det_type = random.choice(typology_types)
-                severity = random.choice(severities)
-                det = TypologyDetection(
-                    sar_id=sar.id,
-                    detection_type=det_type,
-                    score=random.uniform(0.6, 0.99),
-                    details=json.dumps({"severity": severity, "confidence": random.uniform(0.7, 0.99)}),
-                    created_at=sar.created_at + timedelta(days=random.randint(0, 5)),
-                )
-                db.add(det)
-
-    db.commit()
-    print(f"  ✓ Typology detections seeded")
-
 # ── Run ───────────────────────────────────────────────────────────────────────
 try:
     users = seed_users()
     customers = seed_customers()
     seed_accounts_and_txns(customers)
     cases = seed_cases(customers, users)
-    sars = seed_sars(cases, users)
-    seed_typologies(sars)
+    seed_sars(cases, users)
 
     print("\n✅ Demo data seeded successfully!")
     print(f"   Users: {db.query(User).count()}")

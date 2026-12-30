@@ -18,7 +18,7 @@ export default function ClientLayout({ children }: { readonly children: React.Re
   return (
     <div className="flex min-h-screen bg-dark-900 overflow-x-hidden">
       <Sidebar />
-      <main className="flex-1 pl-72 transition-all duration-300">
+      <main className="flex-1 pl-72 print:pl-0">
         <Navbar />
         <div className="pt-20 p-8 min-h-screen">
           {children}

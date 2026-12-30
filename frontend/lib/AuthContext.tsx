@@ -15,6 +15,7 @@ interface AuthContextType {
   login: (username: string, password: string) => Promise<void>
   logout: () => void
   isAuthenticated: boolean
+  ready: boolean
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -26,6 +27,7 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(null)
+  const [ready, setReady] = useState(false) // stored session has been read
 
   useEffect(() => {
     // Check for stored token on mount
@@ -37,6 +39,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setUser(JSON.parse(storedUser))
       }
     }
+    setReady(true)
   }, [])
 
   const login = async (username: string, password: string) => {
@@ -71,8 +74,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }
 
   const contextValue = useMemo(
-    () => ({ user, token, login, logout, isAuthenticated: !!token }),
-    [user, token]
+    () => ({ user, token, login, logout, isAuthenticated: !!token, ready }),
+    [user, token, ready]
   )
 
   return (

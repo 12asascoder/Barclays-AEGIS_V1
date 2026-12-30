@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3002/api'
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -20,6 +20,23 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+// An expired or deactivated session goes back to sign-in
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/login')) {
+    localStorage.removeItem('aegis_token')
+    localStorage.removeItem('aegis_user')
+    globalThis.location.assign('/login')
+  }
+  return Promise.reject(error)
+})
+
+export const errorText = (err: any, fallback: string): string => {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((d) => `${d.loc?.at(-1)}: ${d.msg}`).join('. ')
+  return err?.response ? fallback : 'The AEGIS API is not reachable. Check that ./start.sh is running.'
+}
+
 // Auth API
 export const authAPI = {
   login: (username: string, password: string) => {
@@ -35,14 +52,16 @@ export const authAPI = {
 
 // Cases API
 export const casesAPI = {
-  list: () => api.get('/cases'),
+  list: () => api.get('/cases/'),
   get: (id: number) => api.get(`/cases/${id}`),
-  create: (data: any) => api.post('/cases', data),
+  create: (data: any) => api.post('/cases/', data),
+  customers: () => api.get('/cases/customers'),
+  analyze: (id: number) => api.get(`/risk/analyze/${id}`),
 }
 
 // SAR API
 export const sarAPI = {
-  list: () => api.get('/sar'),
+  list: () => api.get('/sar/'),
   get: (id: number) => api.get(`/sar/${id}`),
   generate: (caseId: number) => api.post('/sar/generate', { case_id: caseId }),
   approve: (id: number) => api.post(`/sar/${id}/approve`),
@@ -55,11 +74,11 @@ export const dashboardAPI = {
 
 // Audit API
 export const auditAPI = {
-  list: () => api.get('/audit'),
+  list: () => api.get('/audit/'),
 }
 
 // Admin API
 export const adminAPI = {
   listUsers: () => api.get('/admin/users'),
-  deactivateUser: (userId: number) => api.post(`/admin/users/${userId}/deactivate`),
+  setActive: (userId: number, active: boolean) => api.post(`/admin/users/${userId}/${active ? 'activate' : 'deactivate'}`),
 }

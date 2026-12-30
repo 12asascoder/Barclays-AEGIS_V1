@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react'
 import { sarAPI } from '@/lib/api'
+import { downloadCsv } from '@/lib/csv'
+import { useAuth } from '@/lib/AuthContext'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -21,6 +23,13 @@ import { cn } from '@/lib/utils'
 export default function SarPage() {
   const [sars, setSars] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const { user } = useAuth()
+
+  const shown = sars.filter((s) =>
+    (status === 'all' || s.approved === (status === 'approved')) &&
+    [s.sar_ref, s.case_ref, s.case_title, s.narrative].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   
   useEffect(() => {
     sarAPI.list()
@@ -41,8 +50,8 @@ export default function SarPage() {
             <p className="text-slate-400 mt-1">Archive of generated Suspicious Activity Reports and Regulatory filings.</p>
           </div>
           <div className="flex gap-3">
-             <button className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Bulk Export</button>
-             <button className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Audit Logs</button>
+             <button onClick={() => downloadCsv('aegis-sars.csv', shown, ['sar_ref', 'case_ref', 'case_title', 'approved', 'created_at', 'narrative'])} disabled={!shown.length} className="disabled:opacity-40 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Export CSV</button>
+             {user?.role !== 'analyst' && <Link href="/audit" className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Audit trail</Link>}
           </div>
         </div>
 
@@ -52,14 +61,18 @@ export default function SarPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input 
               type="text" 
-              placeholder="Search by SAR reference or narrative content..." 
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search reports"
+              placeholder="Search by reference, case or narrative" 
               className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-11 pr-4 text-sm focus:border-blue-500/50 outline-none transition-all"
             />
           </div>
-          <button className="px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm font-medium flex items-center gap-2 hover:bg-white/10 transition-all">
-            <Filter className="w-4 h-4" />
-            Filter
-          </button>
+          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status" className="px-4 py-2.5 bg-dark-800 border border-white/10 rounded-xl text-sm font-medium">
+            <option value="all">All reports</option>
+            <option value="pending">Pending review</option>
+            <option value="approved">Approved</option>
+          </select>
         </div>
 
         {/* SAR List */}
@@ -70,11 +83,11 @@ export default function SarPage() {
              </div>
           ) : (
             <AnimatePresence>
-              {sars.map((s, index) => (
+              {shown.map((s, index) => (
                 <motion.div 
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
+                  transition={{ delay: Math.min(index, 10) * 0.05 }}
                   key={s.id} 
                   className="glass-card group hover:border-blue-500/30 overflow-hidden"
                 >
@@ -94,7 +107,7 @@ export default function SarPage() {
                            <span className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 uppercase tracking-widest bg-amber-400/5 px-2 py-0.5 rounded border border-amber-400/20"><ShieldAlert className="w-3 h-3" /> Pending Review</span>
                         )}
                       </div>
-                      <h3 className="text-xl font-bold font-outfit mb-2 group-hover:text-blue-400 transition-colors">Narrative Stream Active</h3>
+                      <h3 className="text-xl font-bold font-outfit mb-2 group-hover:text-blue-400 transition-colors">{s.case_title}</h3>
                       <p className="text-sm text-slate-500 line-clamp-2 leading-relaxed italic opacity-80 group-hover:opacity-100 transition-opacity">
                          "{s.narrative?.substring(0, 250)}..."
                       </p>
@@ -107,7 +120,7 @@ export default function SarPage() {
                       </div>
                       <div className="flex flex-col">
                         <span className="stat-label">Source Case</span>
-                        <span className="text-blue-400 font-medium mt-0.5">Case {s.case_id}</span>
+                        <span className="text-blue-400 font-medium mt-0.5">{s.case_ref}</span>
                       </div>
                     </div>
 
@@ -124,14 +137,14 @@ export default function SarPage() {
             </AnimatePresence>
           )}
 
-          {!loading && sars.length === 0 && (
+          {!loading && shown.length === 0 && (
             <div className="glass-card p-20 text-center space-y-6">
               <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto shadow-2xl">
                 <FileSearch className="w-10 h-10 text-slate-600" />
               </div>
               <div className="space-y-2">
-                <h3 className="text-2xl font-bold font-outfit">No SARs generated yet</h3>
-                <p className="text-slate-500 max-w-sm mx-auto leading-relaxed">System is awaiting the first generation from an active investigation.</p>
+                <h3 className="text-2xl font-bold font-outfit">{sars.length ? 'No matching reports' : 'No reports yet'}</h3>
+                <p className="text-slate-500 max-w-sm mx-auto leading-relaxed">{sars.length ? 'Try a different search or status.' : 'Open a case and generate its report.'}</p>
               </div>
               <Link href="/cases" className="glossy-button inline-flex mx-auto">Visit Investigations</Link>
             </div>

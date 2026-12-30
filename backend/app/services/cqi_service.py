@@ -1,3 +1,4 @@
+import re
 from .. import models
 from datetime import datetime
 from .regulatory_simulation_service import simulate_regulatory_review
@@ -15,7 +16,7 @@ def calculate_cqi(db, sar_id: int):
     narrative = sar.narrative or ""
     
     # Traditional CQI metrics
-    evidence_coverage = min(1.0, narrative.count('txn_id') / 5.0)
+    evidence_coverage = min(1.0, len(re.findall(r'txn[-_]', narrative, re.I)) / 5.0)
     completeness = min(1.0, len(narrative) / 2000.0)
     confidence = 0.8 if 'likely' in narrative or 'probable' in narrative else 0.6
     traceability = 0.7 if 'evidence' in narrative or 'transaction' in narrative else 0.5

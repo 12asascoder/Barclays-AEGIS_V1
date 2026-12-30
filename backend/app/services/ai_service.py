@@ -1,137 +1,92 @@
-from ..db.session import get_db
-from .. import models
-from .llm_service import llm_client
-from .langchain_service import langchain_llm_service
-from .chroma_client import chroma_client
-from ..core.config import settings
-import httpx
+"""SAR generation: gather the case facts, then draft with the LLM or, with no API key, from the facts alone."""
 from datetime import datetime
 
+from .. import models
+from ..core.config import settings
+from . import llm_service
+from .risk_analysis_service import analyze_transaction_risk
+from .template_store import query_templates
 
-def retrieve_templates(query: str = "SAR template"):
-    """Retrieve templates from ChromaDB using semantic search"""
-    try:
-        return chroma_client.query_templates(query, n_results=3)
-    except Exception as e:
-        print(f"Template retrieval failed: {e}")
-        return chroma_client._get_fallback_templates()
+MAX_CITED = 12
 
 
-def build_prompt(case, transactions, templates, customer=None):
-    """Build comprehensive prompt for SAR generation"""
-    template = templates[0]['content'] if templates else "Generate SAR for case {case_ref}"
-    
-    # Transaction summary (limit to top 20)
-    tx_summary = "\n".join([
-        f"- {t.txn_id}: ${t.amount:,.2f} {t.txn_type} @ {t.timestamp}"
-        for t in transactions[:20]
-    ])
-    
-    # Customer info
-    customer_info = ""
+def _label(name: str) -> str:
+    return name.replace("_", " ")
+
+
+def gather_facts(db, case) -> dict:
+    customer = case.customer
+    txs = sorted((t for a in customer.accounts for t in a.transactions), key=lambda t: t.timestamp) if customer else []
+    risk = analyze_transaction_risk(db, case.id) if customer else {}
+    cited = sorted(sorted(txs, key=lambda t: t.amount, reverse=True)[:MAX_CITED], key=lambda t: t.timestamp)
+    return {"customer": customer, "txs": txs, "cited": cited, "detections": risk.get("detections", []), "risk_level": risk.get("risk_level")}
+
+
+def compose_narrative(case, facts: dict) -> str:
+    """Factual narrative built only from stored data. Amounts are in the account's own currency."""
+    customer, txs, cited, detections = (facts[k] for k in ("customer", "txs", "cited", "detections"))
+    parts = []
+
     if customer:
-        customer_info = f"""
-Customer: {customer.name}
-Customer ID: {customer.customer_id}
-Risk Rating: {customer.risk_rating}/5
-KYC Notes: {customer.kyc or 'N/A'}
-"""
-    
-    # Build full prompt
-    prompt = f"""
-Case Reference: {case.case_ref}
-Title: {case.title}
+        accounts = ", ".join(a.account_id for a in customer.accounts) or "none on record"
+        subject = (f"The subject of this report is the customer {customer.name} (customer reference {customer.customer_id}), "
+                   f"account holder of: {accounts}. Internal risk rating: {customer.risk_rating} of 5.")
+        if customer.kyc:
+            subject += f" KYC notes: {customer.kyc}"
+    else:
+        subject = "No customer is linked to this case, so the subject has not been identified."
+    parts.append("SUBJECT\n" + subject)
 
-{customer_info}
+    parts.append(f"SUMMARY OF ACTIVITY\nCase {case.case_ref}, \"{case.title}\". {case.description or 'No case description was recorded.'}")
 
-Case Description:
-{case.description or 'No description provided'}
+    if txs:
+        total = sum(t.amount for t in txs)
+        first, last = txs[0].timestamp, txs[-1].timestamp
+        parts.append(f"TIMELINE\nThe period reviewed runs between {first:%d %B %Y} and {last:%d %B %Y}. {len(txs)} transactions "
+                     f"occurred in that period, with a combined amount of {total:,.2f}.")
+        lines = "\n".join(f"- {t.timestamp:%d %b %Y}  {t.txn_id}  {_label(t.txn_type)}  {t.amount:,.2f}" for t in cited)
+        parts.append(f"TRANSACTION EVIDENCE\nThe {len(cited)} largest recorded transactions, in date order:\n{lines}")
+    else:
+        parts.append("TRANSACTION EVIDENCE\nNo transactions are recorded for this case.")
 
-Recent Transactions:
-{tx_summary or 'No transactions available'}
+    if detections:
+        lines = "\n".join(f"- {_label(d['type']).capitalize()} indicator, {d['severity'].lower()} severity, score {d['score']:.2f}: {d['evidence']}." for d in detections)
+        parts.append("BASIS FOR SUSPICION\nThe observed pattern matches these red flag indicators:\n" + lines +
+                     "\nTaken together, the activity indicates a reasonable basis to consider it suspicious.")
+        parts.append("RECOMMENDATION\n" + " ".join(d["recommendation"] + "." for d in detections))
+    else:
+        parts.append("BASIS FOR SUSPICION\nAutomated checks found no typology above threshold. An analyst must set out the grounds for suspicion before filing.")
+    return "\n\n".join(parts)
 
-Template Guidelines:
-{template}
 
-Please generate a detailed SAR narrative following the template guidelines.
-"""
-    return prompt
-
-
-def log_ai_invocation(db, user_id, sar_id, prompt, response, model="gpt-stub", tokens=0):
-    ai = models.AIInvocation(user_id=user_id, sar_id=sar_id, prompt=prompt, response=response, model=model, tokens=tokens, created_at=datetime.utcnow())
-    db.add(ai)
-    db.commit()
-    db.refresh(ai)
-    
-    # Also create audit log for AI invocation
-    audit = models.AuditLog(
-        user_id=user_id,
-        action="AI_INVOCATION",
-        entity_type="AIInvocation",
-        entity_id=str(ai.id),
-        metadata=f"sar_id={sar_id}, model={model}, tokens={tokens}",
-        timestamp=datetime.utcnow()
-    )
-    db.add(audit)
-    db.commit()
-    
-    return ai
+def build_prompt(case, facts: dict) -> str:
+    guidance = "\n".join(f"- {t}" for t in query_templates(f"{case.title} {case.description or ''}"))
+    return f"Write the SAR narrative from these facts.\n\n{compose_narrative(case, facts)}\n\nDrafting guidance:\n{guidance}"
 
 
 def generate_sar(db, case_id: int, user_id: int):
-    """Generate SAR using LangChain + ChromaDB RAG pipeline"""
-    case = db.query(models.Case).filter(models.Case.id == case_id).first()
+    case = db.get(models.Case, case_id)
     if not case:
         raise ValueError("Case not found")
-    
-    # Fetch transactions linked to case/customer
-    txs = []
-    customer = None
-    if case.customer_id:
-        customer = db.query(models.Customer).filter(models.Customer.id == case.customer_id).first()
-        if customer:
-            # Collect transactions across accounts
-            for acct in customer.accounts:
-                txs.extend(acct.transactions)
-    
-    # Retrieve templates from ChromaDB using semantic search
-    query = f"SAR template for {case.title} suspicious activity"
-    templates = retrieve_templates(query)
-    
-    # Build structured prompt
-    prompt = build_prompt(case, txs, templates, customer)
-    
-    # Use LangChain service for generation
-    customer_summary = f"{customer.name} (Risk: {customer.risk_rating}/5)" if customer else "N/A"
-    tx_summary = f"{len(txs)} transactions totaling ${sum(t.amount for t in txs):,.2f}" if txs else "No transactions"
-    
-    resp = langchain_llm_service.generate_sar_narrative(
-        case_ref=case.case_ref,
-        case_description=case.description or "",
-        transactions_summary=tx_summary,
-        customer_info=customer_summary,
-        templates=templates
-    )
-    
-    # Store SAR
-    sar = models.SARReport(
-        sar_ref=f"SAR-{case.case_ref}-{int(datetime.utcnow().timestamp())}",
-        case_id=case.id,
-        created_by=user_id,
-        narrative=resp.get('text'),
-        approved=False,
-        created_at=datetime.utcnow(),
-    )
+
+    facts = gather_facts(db, case)
+    prompt = build_prompt(case, facts)
+    if settings.OPENAI_API_KEY:
+        reply = llm_service.generate(prompt)
+    else:
+        reply = {"text": compose_narrative(case, facts), "model": "built-in", "tokens": 0}
+
+    now = datetime.utcnow()
+    sar = models.SARReport(sar_ref=f"SAR-{case.case_ref}-{now:%Y%m%d%H%M%S%f}"[:150], case_id=case.id, created_by=user_id,
+                           narrative=reply["text"], approved=False, created_at=now)
     db.add(sar)
+    db.flush()
+    invocation = models.AIInvocation(user_id=user_id, sar_id=sar.id, prompt=prompt, response=reply["text"],
+                                     model=reply["model"], tokens=reply["tokens"])
+    db.add(invocation)
+    db.flush()
+    db.add(models.AuditLog(user_id=user_id, action="AI_INVOCATION", entity_type="AIInvocation", entity_id=str(invocation.id),
+                           meta_data=f"sar_id={sar.id}, model={reply['model']}, tokens={reply['tokens']}"))
     db.commit()
     db.refresh(sar)
-    
-    # Log invocation
-    log_ai_invocation(
-        db, user_id, sar.id, prompt, resp.get('text'),
-        model=resp.get('model', 'unknown'),
-        tokens=resp.get('tokens', 0)
-    )
-    
     return sar

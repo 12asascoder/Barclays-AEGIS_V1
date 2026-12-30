@@ -31,7 +31,6 @@ export default function DashboardPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = localStorage.getItem('aegis_token')
         const [metricsRes, riskRes] = await Promise.all([
           dashboardAPI.metrics(),
           api.get('/risk/dashboard/risk-summary')
@@ -86,21 +85,17 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-sm font-medium flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-              Live Feed
-            </div>
           </div>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <MetricCard
-            title="Total Cases"
+            title="SAR reports"
             value={metrics?.sar_volume ?? 0}
-            subtitle="SARs processed to date"
+            subtitle="Generated to date"
             icon={<Briefcase className="w-5 h-5" />}
-            trend="+12% from last month"
+            trend={`${metrics?.pending_sars ?? 0} awaiting approval`}
             color="blue"
           />
           <MetricCard
@@ -108,15 +103,15 @@ export default function DashboardPage() {
             value={((riskSummary?.average_cqi_score ?? 0)).toFixed(1) + '%'}
             subtitle="Overall report quality"
             icon={<ShieldCheck className="w-5 h-5" />}
-            trend="Stable compliance"
+            trend="Last 10 reports"
             color="emerald"
           />
           <MetricCard
             title="High-Risk Alerts"
             value={riskSummary?.high_risk_cases ?? 0}
-            subtitle="Requiring immediate action"
+            subtitle="Critical or high severity"
             icon={<AlertTriangle className="w-5 h-5" />}
-            trend="4 urgent flags"
+            trend={`${riskSummary?.severity_breakdown?.CRITICAL ?? 0} critical`}
             color="crimson"
             isWarning
           />
@@ -125,7 +120,7 @@ export default function DashboardPage() {
             value={riskSummary?.total_detections ?? 0}
             subtitle="Automated typology matches"
             icon={<Activity className="w-5 h-5" />}
-            trend="Across 6 patterns"
+            trend={`Across ${typologyData.length} patterns`}
             color="gold"
           />
         </div>
@@ -257,13 +252,13 @@ export default function DashboardPage() {
                   <h3 className="text-lg font-bold font-outfit mb-2">Pattern Intelligence</h3>
                   <p className="text-sm text-slate-400">Deep analysis of typology drift and cross-case emerging threats.</p>
                 </div>
-                <Link
+                {user?.role !== 'analyst' ? <Link
                   href="/intelligence"
                   className="glossy-button mt-4 flex items-center justify-center gap-2 group w-full"
                 >
                   Launch Intelligence Core
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
+                </Link> : <p className="mt-4 text-xs text-slate-500">Available to auditors and admins.</p>}
                 <BrainCircuit className="absolute -bottom-4 -right-4 w-32 h-32 text-blue-500/5 rotate-12" />
               </div>
             </div>
@@ -277,14 +272,14 @@ export default function DashboardPage() {
             title="Review Active Cases"
             desc="Deep dive into suspicious activity alerts and customer profiles."
             icon={<Briefcase className="w-6 h-6" />}
-            stats={`${metrics?.sar_volume || 0} Open`}
+            stats={`${metrics?.open_cases ?? 0} open`}
           />
           <QuickActionCard
             href="/sar"
             title="Filing Management"
             desc="View, edit and run regulatory simulations on generated SARs."
             icon={<FileText className="w-6 h-6" />}
-            stats="14 Processing"
+            stats={`${metrics?.pending_sars ?? 0} pending`}
           />
         </div>
       </div>
@@ -342,7 +337,7 @@ function EmptyChartState() {
   return (
     <div className="flex flex-col items-center justify-center h-full text-slate-500 gap-3">
       <Activity className="w-10 h-10 opacity-20" />
-      <span className="text-xs font-semibold uppercase tracking-widest opacity-40">Intelligence Stream Offline</span>
+      <span className="text-xs font-semibold uppercase tracking-widest opacity-40">No data yet</span>
     </div>
   )
 }

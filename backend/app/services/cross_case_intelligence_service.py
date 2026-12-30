@@ -124,15 +124,13 @@ class CrossCaseIntelligenceEngine:
     
     def _infer_pattern_type(self, keywords: List[str]) -> str:
         """Infer typology from keywords"""
-        keyword_set = set(keywords)
-        
-        if any(k in keyword_set for k in ['structur', 'split', 'multiple', 'below']):
+        if any(stem in word for stem in ['structur', 'split', 'multiple', 'below'] for word in keywords):
             return "Structuring Pattern"
-        elif any(k in keyword_set for k in ['layer', 'complex', 'chain', 'obfusc']):
+        elif any(stem in word for stem in ['layer', 'complex', 'chain', 'obfusc'] for word in keywords):
             return "Layering Pattern"
-        elif any(k in keyword_set for k in ['rapid', 'velocity', 'frequent', 'many']):
+        elif any(stem in word for stem in ['rapid', 'velocity', 'frequent', 'many'] for word in keywords):
             return "Velocity Anomaly"
-        elif any(k in keyword_set for k in ['offshore', 'international', 'foreign']):
+        elif any(stem in word for stem in ['offshore', 'international', 'foreign'] for word in keywords):
             return "Geographic Risk Pattern"
         else:
             return "Mixed/Unknown Pattern"
@@ -199,7 +197,7 @@ class CrossCaseIntelligenceEngine:
         all_keywords = []
         for sar in recent_sars:
             narrative = sar.narrative or ""
-            keywords = re.findall(r'\b[a-z]{5,}\b', narrative.lower())
+            keywords = set(re.findall(r'\b[a-z]{3,}\b', narrative.lower()))  # count SARs, not mentions
             all_keywords.extend(keywords)
         
         # Find keywords that appear frequently in recent period
@@ -349,7 +347,7 @@ def generate_intelligence_report(db: Session) -> Dict[str, Any]:
         action="CROSS_CASE_INTELLIGENCE_GENERATED",
         entity_type="System",
         entity_id="intelligence_engine",
-        metadata=f"Analyzed {analysis.get('total_cases_analyzed', 0)} cases, {len(analysis.get('drift_alerts', []))} drift alerts",
+        meta_data=f"Analyzed {analysis.get('total_cases_analyzed', 0)} cases, {len(analysis.get('drift_alerts', []))} drift alerts",
         timestamp=datetime.utcnow()
     )
     db.add(audit)

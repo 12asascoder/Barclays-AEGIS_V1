@@ -13,7 +13,7 @@ from ..services.regulatory_simulation_service import (
     get_improvement_plan
 )
 from ..services.cross_case_intelligence_service import generate_intelligence_report
-from ..core.deps import get_current_user
+from ..core.deps import get_current_user, require_role, visible_cases, visible_sars
 
 router = APIRouter(tags=["Risk Analysis"])
 
@@ -29,13 +29,16 @@ def analyze_case_risk(
     Detects 6 typologies: structuring, layering, velocity, income mismatch, geographic, counterparty
     """
     # Verify case exists
-    case = db.query(models.Case).filter(models.Case.id == case_id).first()
+    case = visible_cases(db, current_user).filter(models.Case.id == case_id).first()
     if not case:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Case {case_id} not found"
         )
     
+    if not case.customer_id:
+        raise HTTPException(status_code=400, detail="Link a customer to this case to analyse its transactions")
+
     try:
         risk_profile = analyze_transaction_risk(db, case_id)
         return {
@@ -52,7 +55,7 @@ def analyze_case_risk(
 
 
 @router.post("/sar/{sar_id}/simulate")
-def simulate_regulatory_review(
+def simulate_sar(
     sar_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
@@ -63,7 +66,7 @@ def simulate_regulatory_review(
     Returns defensibility score, gaps, recommendations
     """
     # Verify SAR exists
-    sar = db.query(models.SARReport).filter(models.SARReport.id == sar_id).first()
+    sar = visible_sars(db, current_user).filter(models.SARReport.id == sar_id).first()
     if not sar:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -99,7 +102,7 @@ def check_filing_readiness(
     """
     Quick check: Is this SAR ready to file?
     """
-    sar = db.query(models.SARReport).filter(models.SARReport.id == sar_id).first()
+    sar = visible_sars(db, current_user).filter(models.SARReport.id == sar_id).first()
     if not sar:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -131,19 +134,13 @@ def check_filing_readiness(
 @router.get("/intelligence/cross-case")
 def get_cross_case_intelligence(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(require_role("auditor"))
 ) -> Dict[str, Any]:
     """
     Generate enterprise-level cross-case intelligence report
     Detects emerging threats, typology drift, network risks
     Requires admin or auditor role
     """
-    if current_user.role not in ["admin", "auditor"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Insufficient permissions. Admin or auditor role required."
-        )
-    
     try:
         intelligence = generate_intelligence_report(db)
         return {
@@ -204,7 +201,7 @@ def get_risk_dashboard_summary(
         "typology_distribution": type_counts,
         "severity_breakdown": severity_counts,
         "total_detections": len(typologies),
-        "average_cqi_score": round(avg_cqi, 2),
+        "average_cqi_score": round(avg_cqi * 100, 1),
         "recent_sar_count": len(recent_sars),
         "high_risk_cases": severity_counts["CRITICAL"] + severity_counts["HIGH"]
     }

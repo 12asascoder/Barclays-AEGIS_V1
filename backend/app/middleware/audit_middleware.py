@@ -1,30 +1,38 @@
+import logging
+
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
+
+from .. import models
 from ..core.security import decode_access_token
 from ..db.session import get_session
-from .. import models
-from datetime import datetime
+
+logger = logging.getLogger("aegis.audit")
+
+
+def _record(user_id, action, status_code):
+    with get_session() as db:
+        db.add(models.AuditLog(user_id=user_id, action=action[:200], meta_data=f"status={status_code}"))
+        db.commit()
+
 
 class AuditMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        # extract token if present
-        user_id = None
-        auth = request.headers.get('authorization')
-        if auth and auth.lower().startswith('bearer '):
-            token = auth.split(' ', 1)[1]
-            try:
-                payload = decode_access_token(token)
-                user_id = payload.get('user_id') or payload.get('sub')
-            except Exception:
-                user_id = None
-        # call next
         response = await call_next(request)
+        if request.method == "OPTIONS":
+            return response
+
+        user_id = None
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() == "bearer":
+            try:
+                user_id = int(decode_access_token(token)["user_id"])
+            except Exception:
+                pass  # an invalid token is recorded as an anonymous request
+
         try:
-            db = get_session()
-            log = models.AuditLog(user_id=int(user_id) if user_id else None, action=f"{request.method} {request.url.path}", entity_type=None, entity_id=None, meta_data=None, timestamp=datetime.utcnow())
-            db.add(log)
-            db.commit()
-            db.remove()
+            await run_in_threadpool(_record, user_id, f"{request.method} {request.url.path}", response.status_code)
         except Exception:
-            pass
+            logger.exception("Could not write audit entry for %s %s", request.method, request.url.path)
         return response
