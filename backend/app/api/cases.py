@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..core.deps import get_current_user, require_role, visible_cases
 from ..db.session import get_db
-from ..schemas import CaseCreate, CaseRead, CustomerRead
+from ..schemas import Id, CaseCreate, CaseRead, CustomerRead
 
 router = APIRouter()
 
@@ -40,8 +40,20 @@ def create_case(payload: CaseCreate, db: Session = Depends(get_db), user=Depends
     return case
 
 
+@router.post("/{case_id}/take", response_model=CaseRead)
+def take_case(case_id: Id, db: Session = Depends(get_db), user=Depends(require_role("analyst"))):
+    # One conditional update, so two people can't both take it
+    changed = visible_cases(db, user).filter(models.Case.id == case_id, models.Case.assigned_to.is_(None), models.Case.status != models.CaseStatus.closed).update(
+        {"assigned_to": user.id, "status": models.CaseStatus.assigned}, synchronize_session=False)
+    if not changed:
+        raise HTTPException(status_code=409, detail="Someone already has this case, or it is closed")
+    db.add(models.AuditLog(user_id=user.id, action="CASE_TAKEN", entity_type="Case", entity_id=str(case_id)))
+    db.commit()
+    return db.get(models.Case, case_id)
+
+
 @router.get("/{case_id}", response_model=CaseRead)
-def get_case(case_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+def get_case(case_id: Id, db: Session = Depends(get_db), user=Depends(get_current_user)):
     case = visible_cases(db, user).filter(models.Case.id == case_id).first()
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")

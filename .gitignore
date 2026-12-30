@@ -19,3 +19,5 @@ frontend/.pages/
 
 # Transaction files dropped in for import
 inbox/
+# Written by next dev
+frontend/AGENTS.md

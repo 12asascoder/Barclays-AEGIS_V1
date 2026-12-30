@@ -10,15 +10,13 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { 
   Plus, 
   Search, 
-  Filter, 
   ChevronRight, 
   FilePlus, 
   Loader2, 
   CheckCircle2,
   Clock,
   AlertCircle,
-  Briefcase,
-  ShieldCheck
+  Briefcase
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -72,9 +70,9 @@ function Cases() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold font-outfit">
-              Active <span className="premium-gradient-text">Cases</span>
+              Cases
             </h1>
-            <p className="text-slate-400 mt-1">Review and manage suspicious activity investigation cases.</p>
+            <p className="text-slate-400 mt-1">Every investigation you can see, open and closed.</p>
           </div>
           {canEdit && <button onClick={() => setCreating(true)} className="glossy-button flex items-center gap-2">
             <Plus className="w-4 h-4" />
@@ -141,12 +139,12 @@ function Cases() {
                     </div>
                     <div className="flex flex-col">
                       <span className="stat-label">Assignee</span>
-                      <span className="text-white font-medium mt-0.5">{c.assigned_to ? `User ${c.assigned_to}` : 'Unassigned'}</span>
+                      <span className="text-white font-medium mt-0.5">{c.assignee || 'Unassigned'}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    {canEdit && <button 
+                    {canEdit && c.status !== 'closed' && <button 
                       onClick={() => handleGenerateSar(c.id)}
                       disabled={generatingSar !== null}
                       className={cn(
@@ -159,7 +157,7 @@ function Cases() {
                       ) : (
                         <FilePlus className="w-4 h-4" />
                       )}
-                      GENERATE SAR
+                      Generate report
                     </button>}
                     <Link href={`/cases/${c.id}`} aria-label={`Open ${c.case_ref}`} className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-all">
                       <ChevronRight className="w-5 h-5" />
@@ -181,47 +179,6 @@ function Cases() {
             </div>
           )}
         </div>
-
-        {/* Intelligence Processing Overlay */}
-        <AnimatePresence>
-          {generatingSar !== null && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xl"
-            >
-              <div className="max-w-md w-full p-8 text-center space-y-8">
-                <div className="relative">
-                  <div className="w-24 h-24 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin mx-auto" />
-                  <ShieldCheck className="w-10 h-10 text-blue-500 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-bold font-outfit mb-2">Intelligence Synthesis</h2>
-                  <p className="text-slate-400 text-sm">AEGIS is cross-referencing transactional forensics with regulatory benchmarks...</p>
-                </div>
-                <div className="space-y-3">
-                  <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                    <span>Forensic Analysis</span>
-                    <span className="text-blue-400">Processing</span>
-                  </div>
-                  <div className="h-1 bg-white/5 rounded-full overflow-hidden">
-                    <motion.div 
-                      initial={{ width: 0 }}
-                      animate={{ width: "100%" }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                      className="h-full bg-blue-500"
-                    />
-                  </div>
-                </div>
-                <div className="pt-4 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-500 uppercase tracking-tighter">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Securing intelligence stream...
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </ProtectedRoute>
   )

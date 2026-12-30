@@ -1,10 +1,8 @@
 """
-Regulatory Simulation Engine
-THE DIFFERENTIATOR FEATURE
+Coverage review: does a narrative use the wording and detail a complete report needs?
 
-Simulates how regulators evaluate SARs
-Identifies weaknesses before filing
-Provides defensibility scoring and improvement recommendations
+It counts terms. It can't judge whether the suspicion is right, and no regulator endorses it.
+frontend/lib/review.ts mirrors these rules.
 """
 from .. import models
 from sqlalchemy.orm import Session
@@ -97,7 +95,7 @@ class RegulatorySimulator:
                     "severity": "CRITICAL" if score < 0.4 else "HIGH" if score < 0.6 else "MEDIUM",
                     "current_score": score,
                     "gap": f"Missing or insufficient {requirement_name.replace('_', ' ')}",
-                    "required_improvement": f"{(0.9 - score) * 100:.0f}% improvement needed"
+                    "required_improvement": f"Full marks here would add {(1 - score) * criteria['weight'] * 100:.0f} points to the overall score"
                 })
             elif score >= 0.85:
                 results["strengths"].append({
@@ -196,7 +194,7 @@ class RegulatorySimulator:
                     "priority": "HIGH",
                     "requirement": requirement,
                     "action": "Add clear identification of subject including full name, account numbers, and role",
-                    "expected_impact": "+15-20% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
             
             elif requirement == "suspicious_activity_description":
@@ -204,7 +202,7 @@ class RegulatorySimulator:
                     "priority": "CRITICAL",
                     "requirement": requirement,
                     "action": "Provide detailed description of suspicious patterns with specific red flag indicators",
-                    "expected_impact": "+20-25% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
             
             elif requirement == "transaction_details":
@@ -212,7 +210,7 @@ class RegulatorySimulator:
                     "priority": "HIGH",
                     "requirement": requirement,
                     "action": "Include specific transaction amounts, dates, and reference numbers",
-                    "expected_impact": "+15-18% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
             
             elif requirement == "timeline_chronology":
@@ -220,7 +218,7 @@ class RegulatorySimulator:
                     "priority": "MEDIUM",
                     "requirement": requirement,
                     "action": "Create clear chronological timeline of events with specific dates",
-                    "expected_impact": "+10-12% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
             
             elif requirement == "evidence_citations":
@@ -228,7 +226,7 @@ class RegulatorySimulator:
                     "priority": "HIGH",
                     "requirement": requirement,
                     "action": "Reference specific evidence sources and documentation",
-                    "expected_impact": "+12-15% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
             
             elif requirement == "regulatory_reasoning":
@@ -236,7 +234,7 @@ class RegulatorySimulator:
                     "priority": "CRITICAL",
                     "requirement": requirement,
                     "action": "Articulate clear reasoning for why activity is considered suspicious under regulations",
-                    "expected_impact": "+18-22% defensibility improvement"
+                    "expected_impact": f"Up to {(1 - gap['current_score']) * self.requirements[requirement]['weight'] * 100:.0f} points"
                 })
         
         # Add structural recommendations
@@ -245,7 +243,7 @@ class RegulatorySimulator:
                 "priority": "MEDIUM",
                 "requirement": "narrative_structure",
                 "action": "Improve narrative organization with clear sections and logical flow",
-                "expected_impact": "+8-10% defensibility improvement"
+                "expected_impact": "Easier to read; doesn't change the score"
             })
         
         return recommendations
@@ -272,42 +270,3 @@ def simulate_regulatory_review(db: Session, sar_id: int) -> Dict[str, Any]:
     db.commit()
     
     return results
-
-
-def get_improvement_plan(simulation_results: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Generate detailed improvement plan based on simulation results
-    """
-    plan = {
-        "current_state": {
-            "score": simulation_results["overall_defensibility_score"],
-            "grade": simulation_results["grade"],
-            "readiness": simulation_results["regulatory_readiness"]
-        },
-        "target_state": {
-            "score": 0.90,
-            "grade": "A+",
-            "readiness": "READY_TO_FILE"
-        },
-        "required_improvements": [],
-        "estimated_effort": "",
-        "priority_actions": []
-    }
-    
-    # Sort recommendations by priority
-    critical = [r for r in simulation_results["recommendations"] if r["priority"] == "CRITICAL"]
-    high = [r for r in simulation_results["recommendations"] if r["priority"] == "HIGH"]
-    medium = [r for r in simulation_results["recommendations"] if r["priority"] == "MEDIUM"]
-    
-    plan["priority_actions"] = critical + high + medium
-    plan["required_improvements"] = len(simulation_results["gaps"])
-    
-    # Estimate effort
-    if simulation_results["overall_defensibility_score"] >= 0.75:
-        plan["estimated_effort"] = "1-2 hours of revision"
-    elif simulation_results["overall_defensibility_score"] >= 0.65:
-        plan["estimated_effort"] = "3-5 hours of revision"
-    else:
-        plan["estimated_effort"] = "6-10 hours of major rework"
-    
-    return plan

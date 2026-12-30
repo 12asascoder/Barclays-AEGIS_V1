@@ -7,10 +7,10 @@ import { useAuth } from '@/lib/AuthContext'
 const menuItems: { name: string; icon: string; path: string; roles?: string[] }[] = [
   { name: 'Dashboard', icon: '📊', path: '/dashboard' },
   { name: 'Approvals', icon: '✅', path: '/approvals', roles: ['admin'] },
-  { name: 'Case Review', icon: '💼', path: '/cases' },
-  { name: 'SAR Management', icon: '📄', path: '/sar' },
-  { name: 'Intelligence', icon: '🧠', path: '/intelligence', roles: ['auditor', 'admin'] },
-  { name: 'Audit Trail', icon: '🛡️', path: '/audit', roles: ['auditor', 'admin'] },
+  { name: 'Cases', icon: '💼', path: '/cases' },
+  { name: 'Reports', icon: '📄', path: '/sar' },
+  { name: 'Linked cases', icon: '🧠', path: '/intelligence', roles: ['auditor', 'admin'] },
+  { name: 'Audit trail', icon: '🛡️', path: '/audit', roles: ['auditor', 'admin'] },
   { name: 'Users', icon: '👥', path: '/admin', roles: ['admin'] },
 ]
 
@@ -29,7 +29,7 @@ export default function Sidebar() {
           <span className="bg-blue-600 w-10 h-10 rounded-lg flex items-center justify-center text-xl">A</span>
           <span className="premium-gradient-text">AEGIS</span>
         </h1>
-        <p className="text-[10px] uppercase tracking-[0.3em] font-bold text-slate-500 mt-2 ml-12">Compliance Intel</p>
+        <p className="text-[10px] uppercase tracking-[0.3em] font-bold text-slate-500 mt-2 ml-12">Compliance</p>
       </div>
 
       <nav className="flex-1 space-y-2">
@@ -52,13 +52,13 @@ export default function Sidebar() {
       </nav>
 
       <div className="mt-auto">
-        <div className="glass-card p-4 flex items-center gap-3">
+        <Link href="/account" title="Change your password" className="glass-card p-4 flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 flex items-center justify-center text-lg font-bold uppercase shadow-lg">{user?.username?.[0]}</div>
           <div>
             <p className="text-sm font-semibold">{user?.username}</p>
             <p className="text-[10px] text-slate-400 capitalize">{user?.role}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </aside>
   )

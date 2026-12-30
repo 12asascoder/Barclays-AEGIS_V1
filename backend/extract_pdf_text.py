@@ -2,6 +2,7 @@
 Extract and display text from PDF to understand its structure
 """
 import os
+from app.core.config import settings
 try:
     import PyPDF2
     import pdfplumber
@@ -12,7 +13,7 @@ except ImportError:
     import pdfplumber
 
 pdf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'testpdf.pdf')
-PDF_PASSWORD = '242846433'
+PDF_PASSWORD = settings.PDF_PASSWORD or ''
 
 print("=" * 100)
 print("EXTRACTING PDF CONTENT WITH PDFPLUMBER (Better for tables)")

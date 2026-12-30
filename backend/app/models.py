@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float, Boolean, ForeignKey, Enum, Text
+from sqlalchemy import Column, Integer, String, DateTime, Float, Boolean, ForeignKey, Enum, Text, false
 from sqlalchemy.orm import relationship
 from datetime import datetime
 import enum
@@ -30,6 +30,10 @@ class User(Base):
     role = Column(Enum(RoleEnum), default=RoleEnum.analyst)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    two_step_on = Column(Boolean, nullable=False, default=False, server_default=false())
+    two_step_secret = Column(String(300), nullable=True)  # encrypted
+    two_step_last = Column(Integer, nullable=False, default=0, server_default="0")  # so no code works twice
+    backup_codes = Column(Text, nullable=True)  # JSON list of hashes
 
     cases = relationship("Case", back_populates="assigned_to_user")
     ai_invocations = relationship("AIInvocation", back_populates="user")
@@ -43,8 +47,11 @@ class Customer(Base):
     name = Column(String(256), nullable=False)
     risk_rating = Column(Integer, default=3)
     kyc = Column(Text, nullable=True)
+    expected_monthly_volume = Column(Float, nullable=True)  # what the customer said to expect
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    sanctions_version = Column(String(64), nullable=True)  # the lists this name was last compared with
+    sanctions_matches = relationship("SanctionsMatch")
     accounts = relationship("Account", back_populates="customer")
     cases = relationship("Case", back_populates="customer")
 
@@ -76,6 +83,7 @@ class Transaction(Base):
     country = Column(String(100), nullable=True)
     screened_at = Column(DateTime, nullable=True, index=True)  # empty until the pipeline has checked it
 
+    sanctions_version = Column(String(64), nullable=True)
     account = relationship("Account", back_populates="transactions")
 
 
@@ -93,6 +101,11 @@ class Case(Base):
 
     customer = relationship("Customer", back_populates="cases")
     assigned_to_user = relationship("User", back_populates="cases")
+
+    @property
+    def assignee(self):
+        return self.assigned_to_user and (self.assigned_to_user.full_name or self.assigned_to_user.username)
+
     sars = relationship("SARReport", back_populates="case")
 
 
@@ -163,9 +176,13 @@ class AuditLog(Base):
     entity_type = Column(String(100), nullable=True)
     entity_id = Column(String(100), nullable=True)
     meta_data = Column(Text, nullable=True)  # Renamed from 'metadata' (SQLAlchemy reserved word)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
     user = relationship("User", back_populates="audit_logs")
+
+    @property
+    def username(self):
+        return self.user and self.user.username
 
 
 class TypologyDetection(Base):
@@ -216,3 +233,42 @@ class PipelineState(Base):
     id = Column(Integer, primary_key=True)
     last_run_at = Column(DateTime, nullable=True)
     last_error = Column(Text, nullable=True)
+
+
+class SanctionsList(Base):
+    __tablename__ = "sanctions_lists"
+    source = Column(String(10), primary_key=True)
+    published = Column(String(40), nullable=True)
+    fetched_at = Column(DateTime, nullable=False)
+    names = Column(Integer, nullable=False)
+    version = Column(String(64), nullable=False)
+
+
+class SanctionedName(Base):
+    __tablename__ = "sanctioned_names"
+    id = Column(Integer, primary_key=True)
+    source = Column(String(10), nullable=False, index=True)
+    ref = Column(String(100), nullable=False)
+    name = Column(String(500), nullable=False)
+    details = Column(String(500), nullable=True)
+
+
+class SanctionsMatch(Base):
+    """A name that resembles a listed one, and what a person decided about it"""
+    __tablename__ = "sanctions_matches"
+    id = Column(Integer, primary_key=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    name = Column(String(300), nullable=False)
+    is_customer = Column(Boolean, nullable=False)  # otherwise someone the customer deals with
+    source = Column(String(10), nullable=False)
+    ref = Column(String(100), nullable=False)
+    listed_name = Column(String(500), nullable=False)
+    details = Column(String(500), nullable=True)
+    score = Column(Float, nullable=False)
+    decision = Column(String(10), nullable=False, default="pending", index=True)  # pending, same, different
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    decided_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    case_id = Column(Integer, ForeignKey("cases.id"), nullable=True)
+
+    customer = relationship("Customer", overlaps="sanctions_matches")

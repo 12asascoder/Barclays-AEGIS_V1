@@ -1,52 +1,58 @@
 {
   "data": "IBM synthetic AML transactions, HI-Small, first 10 days",
   "windows": {
-    "train": 130519,
-    "test": 42529,
-    "laundering_in_test": 492,
-    "laundering_windows_too_small_to_score": 1949,
-    "laundering_windows_scored": 4207
+    "train": 144061,
+    "test": 45347,
+    "laundering_in_test": 555,
+    "laundering_windows_too_small_to_score": 1297,
+    "laundering_windows_scored": 4859
   },
   "model": {
-    "roc_auc": 0.758,
-    "average_precision": 0.0617,
-    "alerts": 363,
-    "caught": 40,
-    "recall": 0.0813,
-    "precision": 0.1102
+    "roc_auc": 0.703,
+    "average_precision": 0.0449,
+    "alerts": 597,
+    "caught": 44,
+    "recall": 0.0793,
+    "precision": 0.0737
   },
-  "model_without_counterparties": {
-    "roc_auc": 0.6791,
-    "average_precision": 0.0422,
-    "alerts": 479,
-    "caught": 30,
-    "recall": 0.061,
-    "precision": 0.0626
+  "model_including_those_sent_for_a_check": {
+    "alerts": 3659,
+    "caught": 140,
+    "recall": 0.2523,
+    "precision": 0.0383
+  },
+  "model_without_direction": {
+    "roc_auc": 0.6602,
+    "average_precision": 0.0394,
+    "alerts": 389,
+    "caught": 33,
+    "recall": 0.0595,
+    "precision": 0.0848
   },
   "rules": {
-    "alerts": 11326,
-    "caught": 157,
-    "recall": 0.3191,
-    "precision": 0.0139
+    "alerts": 4925,
+    "caught": 91,
+    "recall": 0.164,
+    "precision": 0.0185
   },
   "model_with_as_many_alerts_as_rules": {
-    "alerts": 11326,
-    "caught": 308,
-    "recall": 0.626,
-    "precision": 0.0272
+    "alerts": 4925,
+    "caught": 171,
+    "recall": 0.3081,
+    "precision": 0.0347
   },
   "us_dollar_accounts_only": {
     "rules": {
-      "alerts": 2855,
-      "caught": 32,
-      "recall": 0.2078,
-      "precision": 0.0112
+      "alerts": 1544,
+      "caught": 25,
+      "recall": 0.1453,
+      "precision": 0.0162
     },
     "model_with_as_many_alerts": {
-      "alerts": 2855,
-      "caught": 81,
-      "recall": 0.526,
-      "precision": 0.0284
+      "alerts": 1544,
+      "caught": 44,
+      "recall": 0.2558,
+      "precision": 0.0285
     }
   }
 }

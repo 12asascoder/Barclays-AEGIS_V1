@@ -19,6 +19,7 @@ from pathlib import Path
 from .. import models
 from ..core.config import settings
 from ..core.security import hash_password
+from . import sanctions
 from .ai_service import generate_sar
 from .risk_analysis_service import analyze_transactions
 
@@ -67,6 +68,10 @@ def read_transactions(text: str) -> list[dict]:
                 raise ValueError("timestamp is in the future")
             if row.get("direction", "") not in ("", "in", "out"):
                 raise ValueError("direction must be in, out or empty")
+            expected = row.get("expected_monthly_volume")
+            row["expected_monthly_volume"] = float(expected) if expected else None
+            if expected and not 0 < row["expected_monthly_volume"] < math.inf:
+                raise ValueError("expected_monthly_volume must be above zero")
             if row["txn_id"] in seen:
                 raise ValueError(f"{row['txn_id']} appears twice")
             seen.add(row["txn_id"])
@@ -93,7 +98,7 @@ def import_transactions(db, text: str) -> int:
                 unknown.add(r["account_id"])
                 continue
             if ref not in customers:
-                customers[ref] = models.Customer(customer_id=ref, name=name)
+                customers[ref] = models.Customer(customer_id=ref, name=name, expected_monthly_volume=r["expected_monthly_volume"])
                 db.add(customers[ref])
                 db.flush()
             account = accounts[r["account_id"]] = models.Account(account_id=r["account_id"], customer_id=customers[ref].id)
@@ -141,7 +146,7 @@ def screen_customer(db, customer):
     new = [t for a in customer.accounts for t in a.transactions if t.screened_at is None]
     since = min(max(t.timestamp for t in new) - timedelta(days=REVIEW_DAYS), min(t.timestamp for t in new))
     period = [t for a in customer.accounts for t in a.transactions if t.timestamp >= since]
-    risk = analyze_transactions(customer, period)
+    risk = analyze_transactions(customer, period, [t for a in customer.accounts for t in a.transactions])
     found, model = risk["detections"], risk["model"]
     suspicious = len(found) >= 2 or any(d["severity"] == "HIGH" for d in found)
 
@@ -162,12 +167,12 @@ def screen_customer(db, customer):
 def open_case(db, customer, found, since):
     """One case per customer at a time. New findings replace a draft nobody has decided on yet."""
     author = system_user(db)
-    reasons = "; ".join(f"{d['type'].replace('_', ' ')} ({d['evidence'].lower()})" for d in found) or "a person disagreed with the automatic dismissal"
+    reasons = "; ".join(f"{d['type'].replace('_', ' ')} ({d['evidence']})" for d in found) or "a person disagreed with the automatic dismissal"
     case = (db.query(models.Case).filter(models.Case.customer_id == customer.id, models.Case.case_ref.like("AUTO-%"),
                                          models.Case.status == models.CaseStatus.in_review).first())
-    if case:
+    # A draft someone has edited is theirs; new activity then gets a case of its own
+    if case and all(s.created_by == author.id for s in case.sars if s.decision == "pending"):
         since = min([since] + [s.created_at - timedelta(days=REVIEW_DAYS) for s in case.sars if s.decision == "pending"])
-        db.query(models.SARReport).filter_by(case_id=case.id, decision="pending").update({"decision": "replaced", "decided_at": datetime.utcnow()})
     else:
         case = models.Case(case_ref=f"AUTO-{datetime.utcnow():%Y%m%d}-{secrets.token_hex(3).upper()}", customer_id=customer.id,
                            title=f"Automatic alert: {customer.name}"[:300], status=models.CaseStatus.in_review)
@@ -192,6 +197,12 @@ def screen_new(db) -> list[str]:
     return problems
 
 
+def screen_sanctions(db) -> list[str]:
+    problems = sanctions.refresh(db)
+    sanctions.check_new(db)
+    return problems
+
+
 # 4. Remind
 
 def _email(to: list[str], subject: str, body: str):
@@ -210,7 +221,8 @@ def remind(db) -> int:
     now = datetime.utcnow()
     due = [s for s in db.query(models.SARReport).filter_by(decision="pending")
            if s.last_reminded_at is None or now - s.last_reminded_at >= timedelta(hours=settings.REMIND_EVERY_HOURS)]
-    checks = db.query(models.Screening).filter_by(spot_check=True, checked_at=None).count()
+    names = db.query(models.SanctionsMatch).filter_by(decision="pending").count()
+    checks = db.query(models.Screening).filter_by(spot_check=True, checked_at=None).count() + names
     last = db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").order_by(models.AuditLog.id.desc()).first()
     checks_due = checks and (last is None or now - last.timestamp >= timedelta(hours=settings.REMIND_EVERY_HOURS))
     if not due and not checks_due:
@@ -219,7 +231,7 @@ def remind(db) -> int:
     if settings.SMTP_HOST:
         to = [u.email for u in db.query(models.User).filter_by(role=models.RoleEnum.admin, is_active=True)]
         # Emails carry no names or details: telling the subject about a report can be an offence
-        body = "\n".join([f"{len(due)} report(s) need your decision and {checks} dismissal(s) need a check.", "",
+        body = "\n".join([f"{len(due)} report(s) need your decision and {checks} other item(s) need a check.", "",
                           f"{settings.APP_URL}/approvals", *(f"{settings.APP_URL}/sar/{s.id}" for s in due), "",
                           "Sign in to read them. Customer details are left out of this email on purpose."])
         if to:
@@ -238,14 +250,14 @@ def remind(db) -> int:
 
 def run_once(db) -> list[str]:
     problems = []
-    for step in (import_inbox, screen_new, remind):
+    for step in (import_inbox, screen_new, screen_sanctions, remind):
         try:
             result = step(db)
             problems += result if isinstance(result, list) else []
         except Exception as e:
             db.rollback()
             log.exception("Pipeline step %s failed", step.__name__)
-            problems.append(f"{ {'import_inbox': 'Import', 'screen_new': 'Screening', 'remind': 'Reminders'}[step.__name__]} failed ({type(e).__name__}: {e})")
+            problems.append(f"{ {'import_inbox': 'Import', 'screen_new': 'Screening', 'screen_sanctions': 'Sanctions checks', 'remind': 'Reminders'}[step.__name__]} failed ({type(e).__name__}: {e})")
     state = db.get(models.PipelineState, 1) or models.PipelineState(id=1)
     state.last_run_at = datetime.utcnow()
     if problems:

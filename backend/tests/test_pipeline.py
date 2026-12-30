@@ -66,7 +66,7 @@ def test_file_becomes_a_report_and_only_a_person_can_approve_it(db):
     assert [c["customer"]["customer_id"] for c in inbox["spot_checks"]] == ["C-OK"]
     assert inbox["pipeline"]["running"]
 
-    assert db.query(models.CQIScore).one().evidence_coverage == 1.0  # IDs here don't start with TXN
+    assert db.query(models.CQIScore).one().evidence_coverage == 1.0
 
     # Nothing new: no second case, no second reminder
     assert pipeline.run_once(db) == []
@@ -163,11 +163,11 @@ def test_model_ignores_order_and_currency_and_handles_missing_columns():
     a = [100.0 + 13 * (i % 7) for i in range(20)]
     inc = [i % 2 == 0 for i in range(20)]
     who = [f"p{i % 6}" for i in range(20)]
-    base = detection_model.score(t, a, inc, who)
-    assert detection_model.score(t[::-1], a[::-1], inc[::-1], who[::-1]) == base
-    assert detection_model.score(t, [x * 80 for x in a], inc, who)["rank"] == pytest.approx(base["rank"], abs=0.02)
+    base = detection_model.score(t, a, inc)
+    assert detection_model.score(t[::-1], a[::-1], inc[::-1]) == base
+    assert detection_model.score(t, [x * 80 for x in a], inc)["rank"] == pytest.approx(base["rank"], abs=0.02)
     assert 0 <= detection_model.score(t, a)["rank"] <= 1
-    assert detection_model.score(t[:4], a[:4]) is None
+    assert detection_model.score(t[:2], a[:2]) is None
 
 
 def test_checks_are_reminded_even_with_no_report_waiting(db, monkeypatch):
@@ -182,3 +182,23 @@ def test_checks_are_reminded_even_with_no_report_waiting(db, monkeypatch):
     db.commit()
     pipeline.run_once(db)
     assert len(sent) == 2
+
+
+def test_new_activity_never_overwrites_a_persons_edit(db):
+    drop("a.csv", STRUCTURED)
+    pipeline.run_once(db)
+    text = db.get(models.SARReport, 1).narrative + " Checked with the branch."
+    assert client.post("/api/sar/1/revise", headers=admin(), json={"narrative": text}).status_code == 200
+    drop("b.csv", HEAD + "".join(row(i, "BAD", 9300, 5 * i, "C-BAD") for i in range(12, 18)))
+    pipeline.run_once(db)
+    db.expire_all()
+    assert db.get(models.SARReport, 2).decision == "pending" and db.query(models.Case).count() == 2
+
+
+def test_a_shopper_with_many_payees_is_not_an_alert():
+    """The bank statement showed this: a model that saw names flagged ordinary spending on most days."""
+    from types import SimpleNamespace as N
+    from app.services.risk_analysis_service import model_finding
+    start = datetime(2026, 5, 1, 9)
+    days = [N(timestamp=start + timedelta(hours=11 * i), amount=40 + 17 * (i * 7 % 11), txn_type="card", direction="out" if i % 6 else "in", counterparty=f"Shop {i}") for i in range(11)]
+    assert not model_finding(days)["alert"]

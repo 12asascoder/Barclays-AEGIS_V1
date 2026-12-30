@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { ChevronLeft, FilePlus, Loader2 } from 'lucide-react'
 import ProtectedRoute from '@/components/ProtectedRoute'
-import { casesAPI, errorText, sarAPI } from '@/lib/api'
+import { casesAPI, DECISIONS, errorText, sarAPI } from '@/lib/api'
 import { useAuth } from '@/lib/AuthContext'
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
@@ -40,6 +40,15 @@ export default function CasePage() {
     }
   }
 
+  const take = async () => {
+    setError('')
+    try {
+      setItem((await casesAPI.take(id)).data)
+    } catch (e) {
+      setError(errorText(e, 'The case could not be assigned to you.'))
+    }
+  }
+
   return (
     <ProtectedRoute>
       <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
@@ -52,12 +61,14 @@ export default function CasePage() {
               <p className="text-sm text-blue-400">{item.case_ref}, {item.status.replace('_', ' ')}</p>
               <h1 className="text-3xl font-bold font-outfit mt-1">{item.title}</h1>
               <p className="text-slate-400 mt-3">{item.description}</p>
+              <p className="text-sm text-slate-400 mt-3">{item.assignee ? `Assigned to ${item.assignee}` : 'Nobody has this case yet'}</p>
             </div>
-            {user?.role !== 'auditor' && (
+            {user?.role !== 'auditor' && item.status !== 'closed' && (<div className="flex gap-3">
+              {!item.assignee && <button onClick={take} className="px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm hover:bg-white/10">Take this case</button>}
               <button onClick={generate} disabled={busy} className="glossy-button flex items-center gap-2 disabled:opacity-50">
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FilePlus className="w-4 h-4" />}Generate report
               </button>
-            )}
+            </div>)}
           </header>
 
           <section className="glass-card p-8">
@@ -76,7 +87,7 @@ export default function CasePage() {
                     <span className="sm:text-right">{Math.round(d.score * 100)}%</span>
                   </li>
                 ))}
-                {!risk.detections.length && <li className="py-4 text-slate-400">No pattern is above its alert threshold.</li>}
+                {!risk.detections.length && <li className="py-4 text-slate-400">The checks found nothing unusual.</li>}
               </ul>
             </>}
           </section>
@@ -85,7 +96,7 @@ export default function CasePage() {
             <h2 className="text-xl font-bold font-outfit">Reports</h2>
             <ul className="mt-3 divide-y divide-white/5">
               {reports.map((s) => (
-                <li key={s.id}><Link href={`/sar/${s.id}`} className="py-3 flex justify-between gap-4 text-sm hover:text-blue-400"><span className="break-all">{s.sar_ref}</span><span className="text-slate-400">{s.approved ? 'Approved' : 'Pending'}</span></Link></li>
+                <li key={s.id}><Link href={`/sar/${s.id}`} className="py-3 flex justify-between gap-4 text-sm hover:text-blue-400"><span className="break-all">{s.sar_ref}</span><span className="text-slate-400">{DECISIONS[s.decision]}</span></Link></li>
               ))}
               {!reports.length && <li className="py-3 text-slate-400">None yet.</li>}
             </ul>

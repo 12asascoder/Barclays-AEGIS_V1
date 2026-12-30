@@ -17,8 +17,7 @@ from app.models import (
 from app.core.security import hash_password
 
 from app.db.session import get_session
-from app.services.cqi_service import calculate_cqi
-from app.services.typology_service import detect_typologies
+from app.services.ai_service import generate_sar
 
 random.seed(42)  # same demo data every time
 db = get_session()
@@ -60,7 +59,7 @@ def seed_customers():
         {"customer_id": "CUST-004", "name": "GreenField Ventures",       "risk_rating": 3},
         {"customer_id": "CUST-005", "name": "Petrov & Associates",       "risk_rating": 5},
         {"customer_id": "CUST-006", "name": "BlueSky Payments Ltd",      "risk_rating": 4},
-        {"customer_id": "CUST-007", "name": "Shanghai Bridge Capital",   "risk_rating": 5},
+        {"customer_id": "CUST-007", "name": "Shanghai Bridge Capital",   "risk_rating": 5, "expected_monthly_volume": 30000},
         {"customer_id": "CUST-008", "name": "Atlantic Resources Corp",   "risk_rating": 2},
     ]
     customers = {}
@@ -77,156 +76,99 @@ def seed_customers():
     db.commit()
     return customers
 
+PAYROLL, RENT, SHOPS = "Northway Payroll", "Kestrel Lettings", ("Corner Grocer", "City Power", "Rail Tickets", "Harbour Cafe")
+
+
+def demo_transactions(cid, now):
+    """(amount, type, time, direction, counterparty, country). Every company here is invented."""
+    at = lambda days, hours=0: now - timedelta(days=days) + timedelta(hours=hours)
+    # Ordinary background activity for everyone
+    txns = [(random.uniform(40, 900), "card", at(random.uniform(8, 88)), "out", random.choice(SHOPS), "United Kingdom") for _ in range(12)]
+    txns += [(random.uniform(3000, 4200), "ach", at(d), "in", PAYROLL, "United Kingdom") for d in (85, 55, 27)]
+    if cid == "CUST-001":    # deposits kept just under the limit
+        txns += [(random.uniform(9000, 9800), "cash_deposit", at(6, 7 * j), "in", f"Branch deposit {j % 4 + 1}", "United Kingdom") for j in range(14)]
+    elif cid == "CUST-002":  # money straight in and out again
+        txns += [(random.uniform(90000, 140000), "wire_transfer", at(5, 3 * j), "in", f"Orvane Shipping {j + 1}", "Panama") for j in range(4)]
+        total = sum(t[0] for t in txns[-4:])
+        txns += [(total * share, "wire_transfer", at(5, 20 + 4 * j), "out", who, country) for j, (share, who, country) in enumerate(((0.5, "Calder Reef Ltd", "British Virgin Islands"), (0.47, "Tamsin Marine", "Vietnam")))]
+    elif cid == "CUST-003":  # collects from many, pays one
+        txns += [(random.uniform(1800, 2600), "ach", at(6, 6 * j), "in", f"Private payer {j + 1}", "United Kingdom") for j in range(14)]
+        txns.append((sum(t[0] for t in txns[-14:]) * 0.96, "wire_transfer", at(6, 90), "out", "Calder Reef Ltd", "British Virgin Islands"))
+    elif cid == "CUST-005":  # payments to a country under a FATF call for action
+        txns += [(random.uniform(15000, 40000), "wire_transfer", at(12, 30 * j), "out", "Irrawaddy Timber", "Myanmar") for j in range(4)]
+    elif cid == "CUST-006":  # a burst of small payments
+        txns += [(random.uniform(300, 460), "ach", at(3, 0.09 * j), "out", f"Payee {j % 60 + 1}", "United Kingdom") for j in range(247)]
+    elif cid == "CUST-007":  # far more than the customer said to expect
+        txns += [(random.uniform(60000, 95000), "wire_transfer", at(20 - 3 * j), "in", f"Lantern Trade {j + 1}", "Hong Kong") for j in range(5)]
+    elif cid == "CUST-008":  # money sent and returned
+        txns += [(48000, "wire_transfer", at(16), "in", "Orvane Shipping 2", "Panama"), (46500, "wire_transfer", at(9), "out", "Orvane Shipping 2", "Panama")]
+    return txns
+
+
 # ── 3. Accounts & Transactions ────────────────────────────────────────────────
-def seed_accounts_and_txns(customers):
-    accounts = {}
+def seed_accounts(customers):
     for i, (cid, cust) in enumerate(customers.items()):
-        acc_id = f"ACC-{1000 + i}"
-        existing = db.query(Account).filter(Account.account_id == acc_id).first()
-        if not existing:
-            acc = Account(
-                account_id=acc_id, customer_id=cust.id,
-                account_type=random.choice(["checking", "savings", "business"]),
-                balance=random.uniform(5000, 500000)
-            )
-            db.add(acc)
-            db.flush()
-            accounts[cid] = acc
-
-            # Transactions follow the pattern each customer's cases describe
-            now = datetime.utcnow()
-            if cid == "CUST-001":    # structuring: deposits just under 10,000, hours apart
-                txns = [(random.uniform(9000, 9500), "cash_deposit", now - timedelta(days=30, hours=-6 * j), "Branch deposit") for j in range(14)]
-            elif cid in ("CUST-002", "CUST-005"):  # layering through offshore wires
-                txns = [(random.uniform(60000, 400000), "wire_transfer", now - timedelta(days=20, hours=-8 * j), random.choice(["Panama", "Cayman Islands", "Hong Kong"])) for j in range(9)]
-            elif cid == "CUST-006":  # velocity: 247 micro-transactions in five days
-                txns = [(random.uniform(300, 460), "ach", now - timedelta(days=12, minutes=-29 * j), "Card settlement") for j in range(247)]
-            else:
-                txns = [(random.uniform(500, 95000), random.choice(["wire_transfer", "cash_deposit", "ach", "check"]), now - timedelta(days=random.randint(1, 90)), None) for _ in range(random.randint(8, 20))]
-            for j, (amount, kind, when, note) in enumerate(txns):
-                db.add(Transaction(txn_id=f"TXN-{acc_id}-{j:03d}", amount=round(amount, 2), txn_type=kind, account_id=acc.id, timestamp=when, meta_data=note, screened_at=now))
-        else:
-            accounts[cid] = existing
+        if not cust.accounts:
+            db.add(Account(account_id=f"ACC-{1000 + i}", customer_id=cust.id, account_type="business", balance=round(random.uniform(5000, 500000), 2)))
     db.commit()
-    print(f"  ✓ Accounts & transactions seeded")
-    return accounts
+    print("  ✓ Accounts")
 
-# ── 4. Cases ──────────────────────────────────────────────────────────────────
-def seed_cases(customers, users):
-    admin = users.get("admin")
-    analyst = users.get("analyst1")
 
-    cases_data = [
-        {"case_ref": "CASE-2024-001", "title": "Suspicious Structuring Activity - Nexus Trading",         "customer": "CUST-001", "status": CaseStatus.closed},
-        {"case_ref": "CASE-2024-002", "title": "Rapid Fund Layering via Offshore Entities",               "customer": "CUST-002", "status": CaseStatus.closed},
-        {"case_ref": "CASE-2024-003", "title": "Cryptocurrency Mule Network - Meridian Holdings",         "customer": "CUST-003", "status": CaseStatus.in_review},
-        {"case_ref": "CASE-2024-004", "title": "High-Risk Geographic Transfer Pattern",                   "customer": "CUST-005", "status": CaseStatus.closed},
-        {"case_ref": "CASE-2024-005", "title": "Velocity Anomaly - BlueSky Payments",                     "customer": "CUST-006", "status": CaseStatus.closed},
-        {"case_ref": "CASE-2024-006", "title": "Income Mismatch - Shanghai Bridge Capital",               "customer": "CUST-007", "status": CaseStatus.escalated},
-        {"case_ref": "CASE-2024-007", "title": "Repeat Suspicious Filings - Alvarez Import & Export",    "customer": "CUST-002", "status": CaseStatus.closed},
-        {"case_ref": "CASE-2024-008", "title": "Darknet Asset Conversion - Petrov & Associates",         "customer": "CUST-005", "status": CaseStatus.in_review},
-        {"case_ref": "CASE-2024-009", "title": "Stablecoin Layering - Nexus Trading",                    "customer": "CUST-001", "status": CaseStatus.open},
-        {"case_ref": "CASE-2024-010", "title": "NFT Wash Trading Scheme Detection",                       "customer": "CUST-003", "status": CaseStatus.open},
-    ]
-    cases = {}
-    for cd in cases_data:
-        existing = db.query(Case).filter(Case.case_ref == cd["case_ref"]).first()
-        if not existing:
-            cust = customers.get(cd["customer"])
-            case = Case(
-                case_ref=cd["case_ref"], title=cd["title"],
-                customer_id=cust.id if cust else None,
-                assigned_to=analyst.id,
-                status=cd["status"],
-                created_at=datetime.utcnow() - timedelta(days=random.randint(4, 55)),
-                description=f"Automated alert triggered for {cd['title']}. Under investigation per standard AML protocol."
-            )
-            db.add(case)
-            db.flush()
-            cases[cd["case_ref"]] = case
-            print(f"  ✓ Case: {cd['case_ref']}")
-        else:
-            cases[cd["case_ref"]] = existing
+def add_activity(customer, cid, when):
+    """The customer's payments up to `when`, already screened: these cases were opened by hand"""
+    acc, start = customer.accounts[0], len(customer.accounts[0].transactions)
+    for j, (amount, kind, at, direction, who, country) in enumerate(demo_transactions(cid, when), start):
+        db.add(Transaction(txn_id=f"TXN-{acc.account_id}-{j:03d}", amount=round(amount, 2), txn_type=kind, account_id=acc.id, timestamp=at,
+                           direction=direction, counterparty=who, country=country, screened_at=when))
     db.commit()
-    return cases
+    db.refresh(acc)
 
-# ── 5. SAR Reports ────────────────────────────────────────────────────────────
-NARRATIVES = [
-    "Subject entity Nexus Trading LLC executed 14 structured cash deposits below $10,000 threshold over a 30-day period, totalling $127,800. Pattern is consistent with known structuring typology designed to evade BSA reporting requirements. Account profile does not support legitimate business rationale for cash-intensive operations.",
 
-    "Alvarez Import & Export initiated a complex series of wire transfers across 6 jurisdictions (Panama, BVI, Singapore, UAE, Cyprus, Cayman Islands) within 72 hours. Total layered amount: $2.3M. Beneficial ownership is obscured through shell company chain. No corresponding import/export activity identified.",
-
-    "Meridian Holdings Group account received $450,000 in cryptocurrency converted from multiple Bitcoin wallets associated with darknet marketplace activity. Funds subsequently split across 12 sub-accounts. High-confidence mule network pattern detected. Blockchain analytics confirm mixer/tumbler usage.",
-
-    "Subject account received 8 consecutive wire transfers from high-risk jurisdictions flagged on FATF grey list, totalling $890,000 over 45 days. Stated occupation as 'consultant' is inconsistent with income profile. Geographic risk score: 94/100.",
-
-    "BlueSky Payments Ltd executed 247 micro-transactions averaging $380 each within a 5-day period — a 1,200% velocity increase over baseline. Pattern consistent with rapid funds cycling to obscure trail. No business activity on record to support transaction volume.",
-
-    "Shanghai Bridge Capital customer declared annual income of $85,000; however, account received $1.4M in inbound wire transfers in Q3. Significant income mismatch raises concerns of undisclosed beneficial ownership or third-party funds placement.",
-
-    "Petrov & Associates second SAR filing within 6 months. Previous SAR (CASE-2024-004) also involved high-risk geographic transfers. Repeat suspicious activity indicates potential systematic money laundering operation. Escalated to senior compliance review.",
-
-    "Customer account exhibits stablecoin conversion patterns consistent with emerging DeFi-based layering typologies. $330,000 USDC converted from anonymous wallet, then distributed across 5 fiat off-ramps. Pattern matches FinCEN advisory FIN-2023-A001 on virtual asset laundering.",
-
-    "NFT marketplace transactions identified as potential wash trading scheme. Same beneficial owner appears on both sides of 23 high-value NFT trades totalling $780,000. Artificial price inflation followed by rapid liquidation into fiat.",
-
-    "Subject engaged in layered smurfing operation. Network of 8 associated accounts each depositing $9,500 cash simultaneously across different branch locations. Coordinated activity strongly suggests pre-arranged structuring ring.",
+# ── 4. Cases, oldest first, each with its activity and a report written by the app ──
+CASES = [  # reference, title, customer, days ago, final state
+    ("CASE-2026-001", "Repeated cash deposits under the limit - Nexus Trading", "CUST-001", 54, "approved"),
+    ("CASE-2026-002", "Large sums straight in and out - Alvarez Import & Export", "CUST-002", 47, "approved"),
+    ("CASE-2026-003", "Burst of small payments - BlueSky Payments", "CUST-006", 38, "approved"),
+    ("CASE-2026-004", "Payments to Myanmar - Petrov & Associates", "CUST-005", 29, "approved"),
+    ("CASE-2026-005", "Many small payments in, one large payment out - Meridian Holdings", "CUST-003", 21, "approved"),
+    ("CASE-2026-006", "Income above the declared level - Shanghai Bridge Capital", "CUST-007", 12, "waiting"),
+    ("CASE-2026-007", "Money sent and returned - Atlantic Resources", "CUST-008", 6, "waiting"),
+    ("CASE-2026-008", "New cash deposits after an earlier report - Nexus Trading", "CUST-001", 3, "waiting"),
+    ("CASE-2026-009", "More large sums in and out - Alvarez Import & Export", "CUST-002", 2, "open"),
+    ("CASE-2026-010", "Customer asked for a review - GreenField Ventures", "CUST-004", 1, "open"),
 ]
 
-def seed_sars(cases, users):
-    admin = users.get("admin")
-    analyst = users.get("analyst1")
 
-    sar_refs = [
-        ("SAR-2024-001", "CASE-2024-001"),
-        ("SAR-2024-002", "CASE-2024-002"),
-        ("SAR-2024-003", "CASE-2024-003"),
-        ("SAR-2024-004", "CASE-2024-004"),
-        ("SAR-2024-005", "CASE-2024-005"),
-        ("SAR-2024-006", "CASE-2024-006"),
-        ("SAR-2024-007", "CASE-2024-007"),
-        ("SAR-2024-008", "CASE-2024-008"),
-        ("SAR-2024-009", "CASE-2024-009"),
-        ("SAR-2024-010", "CASE-2024-010"),
-    ]
-
-    sars = {}
-    for i, (sar_ref, case_ref) in enumerate(sar_refs):
-        existing = db.query(SARReport).filter(SARReport.sar_ref == sar_ref).first()
-        if not existing:
-            case = cases.get(case_ref)
-            if not case:
-                continue
-            sar = SARReport(
-                sar_ref=sar_ref,
-                case_id=case.id,
-                created_by=analyst.id,
-                narrative=NARRATIVES[i % len(NARRATIVES)],
-                approved=case.status == CaseStatus.closed,
-                decision="approved" if case.status == CaseStatus.closed else "pending",
-                created_at=case.created_at + timedelta(days=random.randint(0, 3)),
-            )
-            db.add(sar)
-            db.flush()
-
+def seed_cases(customers, users):
+    analyst, admin = users["analyst1"], users["admin"]
+    for ref, title, cid, days, state in CASES:
+        if db.query(Case).filter(Case.case_ref == ref).first():
+            continue
+        customer, opened = customers[cid], datetime.utcnow() - timedelta(days=days)
+        add_activity(customer, cid, opened)
+        case = Case(case_ref=ref, title=title, customer_id=customer.id, created_at=opened, status=CaseStatus.open,
+                    description="Demo case. The people, companies and payments are invented.")
+        db.add(case)
+        db.commit()
+        if state != "open":  # open ones are left for you to take and draft
+            case.assigned_to = analyst.id
+            sar = generate_sar(db, case.id, analyst.id, since=opened - timedelta(days=90 if days > 20 else 30))
+            written = opened + timedelta(hours=5)
+            sar.created_at = written
+            for t in sar.typologies:
+                t.created_at = written
+            if state == "approved":
+                sar.approved, sar.decision, sar.decided_by, sar.decided_at = True, "approved", admin.id, written + timedelta(hours=20)
+                case.status = CaseStatus.closed
             db.commit()
-            calculate_cqi(db, sar.id)
-            detect_typologies(db, sar.id)
-
-            sars[sar_ref] = sar
-            print(f"  ✓ SAR: {sar_ref}")
-        else:
-            sars[sar_ref] = existing
-    db.commit()
-    return sars
+        print(f"  ✓ Case: {ref}")
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 try:
     users = seed_users()
     customers = seed_customers()
-    seed_accounts_and_txns(customers)
-    cases = seed_cases(customers, users)
-    seed_sars(cases, users)
+    seed_accounts(customers)
+    seed_cases(customers, users)
 
     print("\n✅ Demo data seeded successfully!")
     print(f"   Users: {db.query(User).count()}")

@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { DECISIONS, sarAPI } from '@/lib/api'
+import { DECISIONS, errorText, sarAPI } from '@/lib/api'
 import { downloadCsv } from '@/lib/csv'
 import { useAuth } from '@/lib/AuthContext'
 import ProtectedRoute from '@/components/ProtectedRoute'
@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 export default function SarPage() {
   const [sars, setSars] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const { user } = useAuth()
@@ -34,7 +35,7 @@ export default function SarPage() {
   useEffect(() => {
     sarAPI.list()
       .then(r => setSars(r.data))
-      .catch((err) => console.error(err))
+      .catch((err) => setError(errorText(err, 'Reports could not be loaded.')))
       .finally(() => setLoading(false))
   }, [])
 
@@ -45,15 +46,17 @@ export default function SarPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold font-outfit">
-              SAR <span className="premium-gradient-text">Repository</span>
+              Reports
             </h1>
-            <p className="text-slate-400 mt-1">Archive of generated Suspicious Activity Reports and Regulatory filings.</p>
+            <p className="text-slate-400 mt-1">Suspicious activity reports, from first draft to decision.</p>
           </div>
           <div className="flex gap-3">
              <button onClick={() => downloadCsv('aegis-sars.csv', shown, ['sar_ref', 'case_ref', 'case_title', 'decision', 'created_at', 'narrative'])} disabled={!shown.length} className="disabled:opacity-40 px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Export CSV</button>
              {user?.role !== 'analyst' && <Link href="/audit" className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition-all">Audit trail</Link>}
           </div>
         </div>
+
+        {error && <p role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-sm text-red-300">{error}</p>}
 
         {/* Toolbar */}
         <div className="flex flex-col sm:flex-row gap-4">
@@ -114,11 +117,11 @@ export default function SarPage() {
 
                     <div className="flex items-center gap-8 text-slate-400 text-xs px-6 border-x border-white/5">
                       <div className="flex flex-col">
-                        <span className="stat-label">Archive ID</span>
+                        <span className="stat-label">Report</span>
                         <span className="text-white font-medium mt-0.5">#{s.id}</span>
                       </div>
                       <div className="flex flex-col">
-                        <span className="stat-label">Source Case</span>
+                        <span className="stat-label">Case</span>
                         <span className="text-blue-400 font-medium mt-0.5">{s.case_ref}</span>
                       </div>
                     </div>
@@ -127,7 +130,7 @@ export default function SarPage() {
                       href={`/sar/${s.id}`}
                       className="glossy-button flex items-center gap-2 group/btn"
                     >
-                      OPEN RECORD
+                      Open
                       <ExternalLink className="w-4 h-4 group-hover/btn:scale-110 transition-transform" />
                     </Link>
                   </div>
@@ -145,7 +148,7 @@ export default function SarPage() {
                 <h3 className="text-2xl font-bold font-outfit">{sars.length ? 'No matching reports' : 'No reports yet'}</h3>
                 <p className="text-slate-500 max-w-sm mx-auto leading-relaxed">{sars.length ? 'Try a different search or status.' : 'Open a case and generate its report.'}</p>
               </div>
-              <Link href="/cases" className="glossy-button inline-flex mx-auto">Visit Investigations</Link>
+              <Link href="/cases" className="glossy-button inline-flex mx-auto">See cases</Link>
             </div>
           )}
         </div>

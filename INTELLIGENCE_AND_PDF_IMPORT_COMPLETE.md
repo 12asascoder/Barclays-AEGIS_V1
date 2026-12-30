@@ -15,7 +15,7 @@
 **Solution**: 
 - Created comprehensive PDF parser using `pdfplumber` library
 - Extracted ALL **567 transactions** from the complete **48-page** bank statement
-- Properly decrypted the password-protected PDF (password: 242846433)
+- Properly decrypted the password-protected PDF (password in `.env`)
 - Parsed transaction patterns from text (date, narration, amounts, balances)
 
 ## 📊 Import Results
@@ -23,7 +23,6 @@
 ### Complete PDF Transaction Import
 - **PDF File**: `testpdf.pdf` (48 pages)
 - **Account Holder**: Arnav Puggal  
-- **Account Number**: 50100634536034 (HDFC Bank)
 - **Statement Period**: 23/08/2024 to 31/03/2025
 - **Total Transactions Imported**: **567 transactions**
 - **Customer ID**: CUST-PDF-FULL-001

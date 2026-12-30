@@ -13,7 +13,7 @@ flowchart LR
 
 ## Pieces
 
-- **Web app** (`frontend/`): Next.js 14 App Router. Pages call the API from the browser with a token kept in localStorage.
+- **Web app** (`frontend/`): Next.js 16 App Router. Pages call the API from the browser with a token kept in localStorage.
 - **API** (`backend/app/api/`): FastAPI routes. `core/deps.py` holds every access rule: `get_current_user`, `require_role`, `visible_cases` and `visible_sars`.
 - **Services** (`backend/app/services/`): risk checks, drafting, scoring, review and cross-case analysis.
 - **Pipeline** (`services/pipeline.py`): `manage.py work` imports, screens, drafts and reminds every 30 seconds. Run one copy only.
@@ -33,7 +33,7 @@ flowchart LR
 
 1. Read each CSV in the inbox. A file is saved whole or not at all.
 2. Check each customer who has new transactions, looking back 30 days. The model scores the latest five.
-3. One high-severity finding, or two of any kind, opens a case and drafts a report. New activity replaces a draft nobody has decided on.
+3. One high-severity finding, or two of any kind, opens a case and drafts a report. New activity replaces a draft nobody has edited or decided on.
 4. Everything else is dismissed and recorded. Dismissals with a finding, and a random 5% of the rest, go to a person to check.
 5. Remind the admins at once and then every 24 hours. After three reminders, also email `ESCALATION_EMAIL`. Emails never name the customer.
 
@@ -42,10 +42,12 @@ flowchart LR
 | Method and path | Who |
 |---|---|
 | `POST /api/auth/login` | Anyone |
+| `POST /api/auth/password` | Anyone signed in, for themselves |
 | `POST /api/auth/register` | Admin |
 | `GET /api/cases/`, `GET /api/cases/{id}` | All roles, within what they may see |
+| `POST /api/cases/{id}/take` | Analyst, admin |
 | `GET /api/cases/customers`, `POST /api/cases/` | Analyst, admin |
-| `POST /api/sar/generate` | Analyst, admin |
+| `POST /api/sar/generate`, `POST /api/sar/{id}/revise` | Analyst, admin |
 | `GET /api/sar/`, `GET /api/sar/{id}` | All roles, within what they may see |
 | `POST /api/sar/{id}/decision`, `POST /api/sar/{id}/approve` | Admin who didn't write it |
 | `GET /api/sar/{id}/package` | Admin, once approved |
@@ -55,7 +57,7 @@ flowchart LR
 | `GET /api/risk/intelligence/cross-case` | Auditor, admin |
 | `GET /api/dashboard/metrics`, `GET /api/risk/dashboard/risk-summary` | All roles |
 | `GET /api/audit/` | Auditor, admin |
-| `GET /api/admin/users`, `POST /api/admin/users/{id}/activate`, `.../deactivate` | Admin |
+| `GET /api/admin/users`, `POST /api/admin/users/{id}/activate`, `.../deactivate`, `.../password` | Admin |
 
 ## Settings
 
@@ -65,6 +67,7 @@ Read from `.env` in the project root.
 |---|---|
 | `JWT_SECRET` | Created by `setup.sh`. Without it, sign-ins end when the API restarts |
 | `DATABASE_URL` | `backend/aegis.db` |
+| `REPORTING_LIMIT` | 10000 |
 | `INBOX_DIR` | `inbox/` in the project root |
 | `REMIND_EVERY_HOURS`, `ESCALATE_AFTER_REMINDERS` | 24, 3 |
 | `SPOT_CHECK_RATE` | 0.05 |

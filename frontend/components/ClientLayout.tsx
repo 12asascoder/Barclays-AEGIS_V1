@@ -20,7 +20,7 @@ export default function ClientLayout({ children }: { readonly children: React.Re
       <Sidebar />
       <main className="flex-1 pl-72 print:pl-0">
         <Navbar />
-        <div className="pt-20 p-8 min-h-screen">
+        <div className="p-8 pt-28 min-h-screen">
           {children}
         </div>
       </main>

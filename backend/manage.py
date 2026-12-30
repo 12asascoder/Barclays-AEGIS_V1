@@ -7,7 +7,9 @@ Database management for the AEGIS backend
   python manage.py seed           Load the demo data
   python manage.py import-pdf     Load the test bank statement (testpdf.pdf)
   python manage.py work           Run the automatic pipeline until stopped (add --once for one pass)
+  python manage.py update-sanctions [FOLDER]   Download the UN, US and UK sanctions lists, or read them from a folder
   python manage.py create-admin   Create an admin account (for installs without demo data)
+  python manage.py reset-two-step USERNAME   Turn off two-step sign-in for someone locked out
 """
 import subprocess
 import sys
@@ -42,6 +44,34 @@ def create_admin():
     print(f"Created admin {user.username}")
 
 
+def reset_two_step(username: str):
+    from app import models
+    from app.core.security import turn_off_two_step
+    from app.db.session import get_session
+
+    with get_session() as db:
+        user = db.query(models.User).filter_by(username=username).first()
+        if not user:
+            sys.exit("No such user.")
+        turn_off_two_step(user)
+        db.add(models.AuditLog(action="TWO_STEP_RESET", entity_type="User", entity_id=str(user.id), meta_data=f"username={username}, from the command line"))
+        db.commit()
+    print(f"Two-step sign-in is off for {username}")
+
+
+def update_sanctions(folder):
+    from app import models
+    from app.db.session import get_session
+    from app.services.sanctions import update_lists
+
+    with get_session() as db:
+        problems = update_lists(db, folder)
+        for s in db.query(models.SanctionsList).order_by(models.SanctionsList.source):
+            print(f"{s.source}: {s.names:,} names, loaded {s.fetched_at:%Y-%m-%d %H:%M} UTC")
+    print(*problems, sep="\n", file=sys.stderr)
+    return bool(problems)
+
+
 def work(once: bool):
     import logging
     import time
@@ -67,6 +97,10 @@ if __name__ == "__main__":
             sys.exit(0)
     if sys.argv[1:] == ["create-admin"]:
         sys.exit(create_admin())
+    if sys.argv[1:2] == ["update-sanctions"] and len(sys.argv) <= 3:
+        sys.exit(update_sanctions(sys.argv[2] if len(sys.argv) == 3 else None))
+    if sys.argv[1:2] == ["reset-two-step"] and len(sys.argv) == 3:
+        sys.exit(reset_two_step(sys.argv[2]))
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
         sys.exit(__doc__)
     sys.exit(subprocess.call([sys.executable, *COMMANDS[sys.argv[1]]], cwd=HERE))

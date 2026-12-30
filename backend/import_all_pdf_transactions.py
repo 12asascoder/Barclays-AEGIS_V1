@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from datetime import datetime
+from app.core.config import settings
 from app.db.session import get_session
 from app.services.ai_service import generate_sar
 from app.models import Customer, Account, Transaction, Case, CaseStatus, User
@@ -14,7 +15,7 @@ import pdfplumber
 db = get_session()
 
 PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'testpdf.pdf')
-PDF_PASSWORD = '242846433'
+PDF_PASSWORD = settings.PDF_PASSWORD
 
 def parse_amount(amount_str):
     """Parse amount string to float"""
@@ -124,6 +125,11 @@ def extract_all_transactions_from_pdf():
     print(f"\n✅ Extracted {len(all_transactions)} transactions from PDF")
     return all_transactions
 
+def counterparty(narration):
+    """The other party's name, when the bank's text has one, e.g. UPI-GOOGLEINDIA 0000424045804241"""
+    match = re.match(r'(?:UPI|NEFTCR-[^-]+|IMPS-\d+)-([^-\d][^-]*?)(?:-|\s+\d|$)', narration)
+    return match and match[1].strip()[:200]
+
 def import_all_transactions():
     """Import all transactions into AEGIS"""
     print("\n" + "="*80)
@@ -188,6 +194,7 @@ def import_all_transactions():
                 txn_type=txn_data['txn_type'],
                 meta_data=f"Page: {txn_data['page']} | {txn_data['narration']} | Ref: {txn_data['ref_no']} | Balance: {txn_data['balance']}",
                 timestamp=txn_date,
+                counterparty=counterparty(txn_data['narration']),
                 direction='in' if txn_data['txn_type'] == 'deposit' else 'out',
                 screened_at=datetime.utcnow()  # this script opens the case itself
             )
@@ -238,4 +245,6 @@ def import_all_transactions():
     print("="*80)
 
 if __name__ == "__main__":
+    if not PDF_PASSWORD:
+        sys.exit("Skipped the test bank statement: set PDF_PASSWORD in .env to load it")
     import_all_transactions()

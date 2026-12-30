@@ -1,67 +1,23 @@
-"""
-Unit tests for CQI service
-"""
-import pytest
-from unittest.mock import Mock
-from app.services.cqi_service import calculate_cqi
-from app import models
+from datetime import datetime
+from types import SimpleNamespace as N
+
+from app.services.cqi_service import measure
+
+CUSTOMER = N(name="Harbour Lane", customer_id="C-7", accounts=[N(account_id="ACC-7")])
+TXS = [N(txn_id=f"X{i}", timestamp=datetime(2026, 1, i + 1), amount=100.0) for i in range(8)]
+GOOD = ("Harbour Lane (C-7), account ACC-7, received 800.00 in January 2026, which is suspicious. " * 3
+        + "\n" + "\n".join(f"- 0{i + 1} Jan 2026  X{i}  card  100.00" for i in range(5)))
 
 
-def test_calculate_cqi_basic():
-    """Test CQI calculation with a basic SAR narrative"""
-    db_mock = Mock()
-    
-    # Create a mock SAR
-    sar = models.SARReport(
-        id=1,
-        sar_ref="SAR-TEST-001",
-        narrative="This transaction shows evidence of structuring. Multiple txn_id references: txn_id_001, txn_id_002, txn_id_003. The likely pattern suggests probable money laundering.",
-        approved=False
-    )
-    
-    db_mock.query().filter().first.return_value = sar
-    db_mock.add = Mock()
-    db_mock.commit = Mock()
-    db_mock.refresh = Mock()
-    
-    # Calculate CQI
-    cqi = calculate_cqi(db_mock, sar_id=1)
-    
-    # Assertions
-    assert cqi.evidence_coverage > 0.5  # Has txn_id references
-    assert cqi.confidence > 0.5  # Has 'likely' and 'probable'
-    assert cqi.traceability > 0.5  # Has 'evidence' and 'transaction'
-    assert 0.0 <= cqi.overall_score <= 1.0
+def test_a_backed_report_scores_full_marks_and_an_empty_one_none():
+    assert measure(GOOD, CUSTOMER, TXS, 0.9, 0) == {"evidence_coverage": 1.0, "traceability": 1.0, "completeness": 1.0, "confidence": 0.9}
+    assert set(measure("", CUSTOMER, TXS, 0.0, 0).values()) == {0.0}
 
 
-def test_calculate_cqi_empty_narrative():
-    """Test CQI calculation with empty narrative"""
-    db_mock = Mock()
-    
-    sar = models.SARReport(
-        id=2,
-        sar_ref="SAR-TEST-002",
-        narrative="",
-        approved=False
-    )
-    
-    db_mock.query().filter().first.return_value = sar
-    db_mock.add = Mock()
-    db_mock.commit = Mock()
-    db_mock.refresh = Mock()
-    
-    cqi = calculate_cqi(db_mock, sar_id=2)
-    
-    # Empty narrative should result in low scores
-    assert cqi.evidence_coverage == 0.0
-    assert cqi.completeness == 0.0
-    assert cqi.overall_score < 0.5
+def test_buzzwords_earn_nothing():
+    m = measure("likely probable evidence transaction txn_1 txn_2 txn_3 txn_4 txn_5 " * 50, CUSTOMER, TXS, 0.0, 0)
+    assert m["evidence_coverage"] == m["traceability"] == m["confidence"] == m["completeness"] == 0
 
 
-def test_calculate_cqi_not_found():
-    """Test CQI calculation when SAR doesn't exist"""
-    db_mock = Mock()
-    db_mock.query().filter().first.return_value = None
-    
-    with pytest.raises(ValueError, match="SAR not found"):
-        calculate_cqi(db_mock, sar_id=999)
+def test_wrong_citations_cost_traceability():
+    assert measure(GOOD, CUSTOMER, TXS, 0.9, 2)["traceability"] == 0.6

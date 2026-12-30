@@ -28,7 +28,7 @@ export default function AuditPage() {
   // Named events (USER_LOGIN) versus plain page requests (GET /api/...)
   const shown = logs.filter((l) =>
     (!eventsOnly || !l.action.includes('/')) &&
-    [l.action, l.user_id, l.entity_type, l.entity_id, l.meta_data].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    [l.action, l.username, l.entity_type, l.entity_id, l.meta_data].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   
   useEffect(() => {
     auditAPI.list()
@@ -45,12 +45,12 @@ export default function AuditPage() {
           <div>
             <h1 className="text-3xl font-bold font-outfit flex items-center gap-3">
               <ShieldCheck className="w-8 h-8 text-blue-500" />
-              Intelligence <span className="premium-gradient-text">Audit Trail</span>
+              Audit trail
             </h1>
             <p className="text-slate-400 mt-1">System access, case changes and report generation. Latest 500 entries.</p>
           </div>
           <div className="flex gap-3">
-             <button onClick={() => downloadCsv('aegis-audit.csv', shown, ['timestamp', 'user_id', 'action', 'entity_type', 'entity_id', 'meta_data'])} disabled={!shown.length} className="disabled:opacity-40 px-5 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs font-bold flex items-center gap-2 hover:bg-white/10 transition-all uppercase tracking-widest">
+             <button onClick={() => downloadCsv('aegis-audit.csv', shown, ['timestamp', 'username', 'action', 'entity_type', 'entity_id', 'meta_data'])} disabled={!shown.length} className="disabled:opacity-40 px-5 py-2.5 bg-white/5 border border-white/10 rounded-xl text-xs font-bold flex items-center gap-2 hover:bg-white/10 transition-all uppercase tracking-widest">
                 <Download className="w-4 h-4" />
                 Export CSV
              </button>
@@ -76,7 +76,7 @@ export default function AuditPage() {
                     <User className="w-6 h-6" />
                  </div>
                  <div>
-                    <span className="stat-label">Active Investigators</span>
+                    <span className="stat-label">People</span>
                     <div className="text-2xl font-bold font-outfit">
                        {new Set(logs.map(l => l.user_id).filter(Boolean)).size}
                     </div>
@@ -105,7 +105,7 @@ export default function AuditPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search audit trail"
-              placeholder="Search by action, user ID, entity or detail" 
+              placeholder="Search by action, person, entity or detail" 
               className="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-11 pr-4 text-sm focus:border-blue-500/50 outline-none transition-all"
             />
           </div>
@@ -120,10 +120,10 @@ export default function AuditPage() {
           <table className="w-full text-left border-collapse">
             <thead className="bg-white/5 border-b border-white/10">
               <tr>
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Timestamp</th>
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Subject</th>
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Operation</th>
-                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Entity Identification</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Time</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Person</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Action</th>
+                <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Record</th>
                 <th className="px-6 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 ">Detail</th>
               </tr>
             </thead>
@@ -132,7 +132,7 @@ export default function AuditPage() {
                 <tr>
                    <td colSpan={5} className="py-20 text-center">
                       <Loader2 className="w-8 h-8 text-blue-500 animate-spin mx-auto mb-4" />
-                      <p className="text-xs font-bold uppercase tracking-widest text-slate-600">Accessing Secure Ledger...</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-slate-600">Loading</p>
                    </td>
                 </tr>
               ) : (
@@ -147,13 +147,13 @@ export default function AuditPage() {
                     <td className="px-6 py-4">
                        <div className="flex items-center gap-2 text-slate-300">
                           <Clock className="w-3.5 h-3.5 text-slate-600" />
-                          <span className="text-xs font-medium">{new Date(l.timestamp).toLocaleString()}</span>
+                          <span className="text-xs font-medium">{new Date(l.timestamp + 'Z').toLocaleString()}</span>
                        </div>
                     </td>
                     <td className="px-6 py-4">
                        <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-[10px] border border-white/10 font-bold">U</div>
-                          <span className="text-xs font-bold text-white uppercase tracking-tight">{l.user_id || 'System'}</span>
+                          <div className="w-6 h-6 rounded-full bg-white/5 flex items-center justify-center text-[10px] border border-white/10 font-bold uppercase">{(l.username || 'S')[0]}</div>
+                          <span className="text-xs font-bold text-white uppercase tracking-tight">{l.username || 'System'}</span>
                        </div>
                     </td>
                     <td className="px-6 py-4">
@@ -166,7 +166,7 @@ export default function AuditPage() {
                        {l.entity_type ? (
                           <div className="space-y-1">
                              <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest leading-none">{l.entity_type}</div>
-                             <div className="text-xs font-mono text-slate-400">#EID-{l.entity_id}</div>
+                             <div className="text-xs font-mono text-slate-400">{l.entity_id}</div>
                           </div>
                        ) : (
                           <span className="text-slate-700 text-xs">—</span>

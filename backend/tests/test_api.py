@@ -96,7 +96,9 @@ def test_approval_needs_a_different_admin(auth, sar):
     assert client.post(url, headers=auth["auditor"]).status_code == 403
     assert client.post(url, headers=auth["admin"]).status_code == 200
     assert client.post(url, headers=auth["admin"]).status_code == 409
-    own = client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 2}).json()["id"]
+    assert client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 2}).status_code == 409  # the case is closed now
+    client.post("/api/cases/", headers=auth["admin"], json={"case_ref": "CASE-OWN", "title": "Admin's own", "customer_id": 1})
+    own = client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 3}).json()["id"]
     assert client.post(f"/api/sar/{own}/approve", headers=auth["admin"]).status_code == 403
 
 
@@ -118,5 +120,101 @@ def test_failed_fact_check_saves_nothing(auth, monkeypatch):
     monkeypatch.setattr(ai_service, "compose_narrative", lambda *a: real(*a).replace("9,400.00", "9,500.00"))
     before = len(client.get("/api/sar/", headers=auth["admin"]).json())
     with pytest.raises(RuntimeError, match="fact check"):
-        client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 2})
+        client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 3})
     assert len(client.get("/api/sar/", headers=auth["admin"]).json()) == before
+
+
+def test_editing_keeps_history_checks_citations_and_changes_the_author(auth):
+    case = client.post("/api/cases/", headers=auth["analyst"], json={"case_ref": "CASE-EDIT", "title": "Editing", "customer_id": 1}).json()
+    first = client.post("/api/sar/generate", headers=auth["analyst"], json={"case_id": case["id"]}).json()
+    text = first["narrative"] + "\n\nThe branch manager confirmed the deposits were made in person."
+    url = f"/api/sar/{first['id']}/revise"
+    bad = client.post(url, headers=auth["admin"], json={"narrative": text.replace("9,400.00", "4,900.00", 1)})
+    assert bad.status_code == 422 and "TXN-" in bad.json()["detail"]
+    assert client.post(url, headers=auth["auditor"], json={"narrative": text}).status_code == 403
+    second = client.post(url, headers=auth["admin"], json={"narrative": text})
+    assert second.status_code == 200, second.text
+    assert client.get(f"/api/sar/{first['id']}", headers=auth["analyst"]).json()["decision"] == "replaced"
+    assert client.post(url, headers=auth["analyst"], json={"narrative": text}).status_code == 409
+    assert client.post(f"/api/sar/{second.json()['id']}/approve", headers=auth["admin"]).status_code == 403  # edited it, so can't approve it
+
+
+def test_links_come_from_suspicious_transactions_only(auth):
+    """Two customers share a shop and a shell company. Only the shell company is a link."""
+    from datetime import datetime, timedelta
+    db = get_session()
+    for n in (1, 2):
+        customer = models.Customer(customer_id=f"LINK-{n}", name=f"Linked {n}")
+        db.add(customer)
+        db.flush()
+        account = models.Account(account_id=f"LINK-ACC-{n}", customer_id=customer.id)
+        db.add(account)
+        db.flush()
+        for i, (amount, way, who) in enumerate([(60_000, "in", f"Payer {n}"), (58_000, "out", "Shell Co"), (12, "out", "Corner Shop")]):
+            db.add(models.Transaction(txn_id=f"LINK-{n}-{i}", account_id=account.id, amount=amount, txn_type="ach", direction=way, counterparty=who,
+                                      timestamp=datetime(2026, 5, 1) + timedelta(days=30 if i == 2 else 0, hours=i)))
+        db.commit()
+        case = client.post("/api/cases/", headers=auth["admin"], json={"case_ref": f"LINK-{n}", "title": "Linked", "customer_id": customer.id}).json()
+        assert client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": case["id"]}).status_code == 200
+    db.close()
+    links = client.get("/api/risk/intelligence/cross-case", headers=auth["admin"]).json()["intelligence"]["shared_counterparties"]
+    assert [(l["counterparty"], l["customers"]) for l in links] == [("Shell Co", ["Linked 1", "Linked 2"])]
+
+
+def test_only_one_person_can_take_a_case(auth):
+    case = client.post("/api/cases/", headers=auth["admin"], json={"case_ref": "CASE-TAKE", "title": "Free"}).json()["id"]
+    assert client.post(f"/api/cases/{case}/take", headers=auth["auditor"]).status_code == 403
+    assert client.post(f"/api/cases/{case}/take", headers=auth["analyst"]).json()["assignee"] == "analyst"
+    assert client.post(f"/api/cases/{case}/take", headers=auth["admin"]).status_code == 409
+
+
+def test_changing_a_password_ends_old_sessions(auth):
+    new = {"username": "casey", "email": "casey@example.com", "password": "password1", "role": "analyst"}
+    uid = client.post("/api/auth/register", json=new, headers=auth["admin"]).json()["id"]
+    def sign_in(p):
+        r = client.post("/api/auth/login", data={"username": "casey", "password": p})
+        return {"Authorization": f"Bearer {r.json().get('access_token')}"}
+    old = sign_in("password1")
+    assert client.post("/api/auth/password", headers=old, json={"current_password": "wrong", "new_password": "password2"}).status_code == 400
+    assert client.post("/api/auth/password", headers=old, json={"current_password": "password1", "new_password": "é" * 40}).status_code == 422
+    assert client.post("/api/auth/password", headers=old, json={"current_password": "password1", "new_password": "password2"}).status_code == 200
+    assert client.get("/api/cases/", headers=old).status_code == 401
+    current = sign_in("password2")
+    assert client.get("/api/cases/", headers=current).status_code == 200
+    assert client.post(f"/api/admin/users/{uid}/password", headers=current, json={"new_password": "password3"}).status_code == 403
+    assert client.post(f"/api/admin/users/{uid}/password", headers=auth["admin"], json={"new_password": "password3"}).status_code == 200
+    assert client.get("/api/cases/", headers=current).status_code == 401
+
+
+def test_forged_and_tampered_tokens_are_refused(auth):
+    from jose import jwt
+    good = auth["admin"]["Authorization"].split()[1]
+    claims = jwt.get_unverified_claims(good)
+    unsigned = "eyJhbGciOiJub25lIn0." + good.split(".")[1] + "."
+    for token in (jwt.encode(claims, "guess", "HS256"), unsigned, good[:-4] + "AAAA", "", "x.y.z"):
+        assert client.get("/api/admin/users", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_every_route_needs_a_sign_in(auth):
+    open_routes = {"/api/auth/login", "/healthz"}
+    for path, methods in app.openapi()["paths"].items():
+        for method in methods:
+            if path not in open_routes:
+                r = client.request(method, path.replace("{case_id}", "1").replace("{sar_id}", "1").replace("{user_id}", "1").replace("{screening_id}", "1"), json={})
+                assert r.status_code == 401, (method, path, r.status_code)
+
+
+def test_hostile_input_is_stored_as_text(auth):
+    evil = "'; DROP TABLE users; -- <script>alert(1)</script>"
+    r = client.post("/api/cases/", headers=auth["analyst"], json={"case_ref": "CASE-EVIL", "title": evil, "description": evil})
+    assert r.status_code == 201 and r.json()["title"] == evil
+    assert client.post("/api/auth/login", data={"username": "' OR 1=1 --", "password": "x"}).status_code == 401
+    assert client.get("/api/sar/99999999999999999999", headers=auth["admin"]).status_code in (404, 422)
+    assert client.post("/api/cases/", headers=auth["analyst"], json={"case_ref": "CASE-X", "title": "No such customer", "customer_id": 10**30}).status_code in (400, 422)
+
+
+def test_sign_in_locks_after_five_failures(auth):
+    for _ in range(5):
+        assert client.post("/api/auth/login", data={"username": "auditor", "password": "nope"}).status_code == 401
+    assert client.post("/api/auth/login", data={"username": "auditor", "password": "password1"}).status_code == 429
+    assert client.post("/api/auth/login", data={"username": "admin", "password": "password1"}).status_code == 200

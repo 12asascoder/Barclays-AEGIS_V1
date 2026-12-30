@@ -1,12 +1,12 @@
 #!/bin/bash
-# One-time AEGIS setup. Needs Python 3.11+ and Node.js 18+; nothing else.
+# One-time AEGIS setup. Needs Python 3.11+ and Node.js 20.9+; nothing else.
 set -e
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null || { echo "Python 3.11+ is required: https://www.python.org"; exit 1; }
 "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11+ is required; found $("$PYTHON" -V). Set PYTHON=/path/to/python3.12"; exit 1; }
-command -v npm >/dev/null || { echo "Node.js 18+ is required: https://nodejs.org"; exit 1; }
+node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 20 || (a == 20 && b >= 9) ? 0 : 1)' 2>/dev/null || { echo "Node.js 20.9+ is required: https://nodejs.org"; exit 1; }
 
 if [ ! -f .env ]; then
     secret="$("$PYTHON" -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -22,8 +22,7 @@ backend/venv/bin/python -m pip install --quiet --disable-pip-version-check -r ba
 echo "Preparing the database..."
 backend/venv/bin/python backend/manage.py migrate
 backend/venv/bin/python backend/manage.py seed
-backend/venv/bin/python backend/manage.py import-pdf > /dev/null
-echo "Imported the test bank statement"
+if backend/venv/bin/python backend/manage.py import-pdf > /dev/null; then echo "Imported the test bank statement"; fi
 
 echo "Installing frontend packages..."
 npm --prefix frontend ci --no-audit --no-fund --loglevel=error

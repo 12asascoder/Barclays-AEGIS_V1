@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { dashboardAPI, api } from '@/lib/api'
+import { dashboardAPI, api, errorText } from '@/lib/api'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, AreaChart, Area, CartesianGrid } from 'recharts'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import { useAuth } from '@/lib/AuthContext'
@@ -20,12 +20,13 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const COLORS = ['#3b82f6', '#10b981', '#fbbf24', '#f97316', '#6366f1', '#8b5cf6']
+const COLORS = ['#3b82f6', '#10b981', '#fbbf24', '#f97316', '#ec4899', '#8b5cf6', '#14b8a6', '#94a3b8']
 
 export default function DashboardPage() {
   const [metrics, setMetrics] = useState<any>(null)
   const [riskSummary, setRiskSummary] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const { user } = useAuth()
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export default function DashboardPage() {
           setRiskSummary(riskRes.data)
         }
       } catch (error) {
-        console.error('Failed to fetch dashboard data:', error)
+        setError(errorText(error, 'The overview could not be loaded.'))
       } finally {
         setLoading(false)
       }
@@ -52,7 +53,7 @@ export default function DashboardPage() {
     return (
       <div className="flex flex-col items-center justify-center h-[calc(100vh-160px)]">
         <div className="w-16 h-16 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin"></div>
-        <p className="mt-4 text-slate-400 font-outfit font-medium animate-pulse">Initializing Intelligence Core...</p>
+        <p className="mt-4 text-slate-400 font-outfit font-medium animate-pulse">Loading</p>
       </div>
     )
   }
@@ -78,15 +79,17 @@ export default function DashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-4xl font-bold font-outfit">
-              Executive <span className="premium-gradient-text">Overview</span>
+              Overview
             </h1>
             <p className="text-slate-400 mt-2 font-medium">
-              Welcome back, <span className="text-white">{user?.username || 'Analyst'}</span>. Here is the latest risk intelligence.
+              Welcome back, <span className="text-white">{user?.username || 'Analyst'}</span>. Here is where things stand.
             </p>
           </div>
           <div className="flex items-center gap-3">
           </div>
         </div>
+
+        {error && <p role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-sm text-red-300">{error}</p>}
 
         {/* Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -107,18 +110,18 @@ export default function DashboardPage() {
             color="emerald"
           />
           <MetricCard
-            title="High-Risk Alerts"
-            value={riskSummary?.high_risk_cases ?? 0}
-            subtitle="Critical or high severity"
+            title="High-severity findings"
+            value={riskSummary?.severity_breakdown?.HIGH ?? 0}
+            subtitle="From the rules and the model"
             icon={<AlertTriangle className="w-5 h-5" />}
-            trend={`${riskSummary?.severity_breakdown?.CRITICAL ?? 0} critical`}
+            trend={`${riskSummary?.severity_breakdown?.MEDIUM ?? 0} medium`}
             color="crimson"
             isWarning
           />
           <MetricCard
-            title="Risk Detections"
+            title="Findings"
             value={riskSummary?.total_detections ?? 0}
-            subtitle="Automated typology matches"
+            subtitle="In current reports"
             icon={<Activity className="w-5 h-5" />}
             trend={`Across ${typologyData.length} patterns`}
             color="gold"
@@ -132,7 +135,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between mb-8">
               <h3 className="text-xl font-bold font-outfit flex items-center gap-2">
                 <PieChartIcon className="w-5 h-5 text-blue-400" />
-                Typology Distribution
+                Patterns found
               </h3>
             </div>
             {typologyData.length > 0 ? (
@@ -176,7 +179,7 @@ export default function DashboardPage() {
             <div className="glass-card p-6">
               <h3 className="text-xl font-bold font-outfit flex items-center gap-2 mb-8">
                 <TrendingUp className="w-5 h-5 text-emerald-400" />
-                Compliance Quality Trend
+                Report quality over time
               </h3>
               <div className="h-[250px] w-full">
                 {metrics?.risk_score_trend && metrics.risk_score_trend.length > 0 ? (
@@ -223,16 +226,16 @@ export default function DashboardPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="glass-card p-6">
-                <h3 className="text-lg font-bold font-outfit mb-4">Risk Severity</h3>
+                <h3 className="text-lg font-bold font-outfit mb-4">Severity of findings</h3>
                 <div className="space-y-4">
                   {severityData.map((d) => {
                     const percentage = (d.count / (riskSummary?.total_detections || 1)) * 100
-                    const color = d.name === 'CRITICAL' ? 'bg-red-500' : d.name === 'HIGH' ? 'bg-orange-500' : 'bg-yellow-500'
+                    const color = d.name === 'HIGH' ? 'bg-orange-500' : 'bg-yellow-500'
                     return (
                       <div key={d.name}>
                         <div className="flex justify-between text-xs font-bold mb-1 uppercase tracking-wider text-slate-400">
                           <span>{d.name}</span>
-                          <span className="text-white">{d.count} Cases</span>
+                          <span className="text-white">{d.count} findings</span>
                         </div>
                         <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
                           <motion.div
@@ -249,14 +252,14 @@ export default function DashboardPage() {
 
               <div className="glass-card p-6 flex flex-col justify-between overflow-hidden relative">
                 <div className="relative z-10">
-                  <h3 className="text-lg font-bold font-outfit mb-2">Pattern Intelligence</h3>
-                  <p className="text-sm text-slate-400">Deep analysis of typology drift and cross-case emerging threats.</p>
+                  <h3 className="text-lg font-bold font-outfit mb-2">Linked cases</h3>
+                  <p className="text-sm text-slate-400">Shared counterparties, repeat customers and patterns that are rising.</p>
                 </div>
                 {user?.role !== 'analyst' ? <Link
                   href="/intelligence"
                   className="glossy-button mt-4 flex items-center justify-center gap-2 group w-full"
                 >
-                  Launch Intelligence Core
+                  See the links
                   <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </Link> : <p className="mt-4 text-xs text-slate-500">Available to auditors and admins.</p>}
                 <BrainCircuit className="absolute -bottom-4 -right-4 w-32 h-32 text-blue-500/5 rotate-12" />
@@ -269,15 +272,15 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <QuickActionCard
             href="/cases"
-            title="Review Active Cases"
-            desc="Deep dive into suspicious activity alerts and customer profiles."
+            title="Review cases"
+            desc="Read the alerts, take a case and draft its report."
             icon={<Briefcase className="w-6 h-6" />}
             stats={`${metrics?.open_cases ?? 0} open`}
           />
           <QuickActionCard
             href="/sar"
-            title="Filing Management"
-            desc="View, edit and run regulatory simulations on generated SARs."
+            title="Reports"
+            desc="Read, edit and check drafted reports before they are decided."
             icon={<FileText className="w-6 h-6" />}
             stats={`${metrics?.pending_sars ?? 0} pending`}
           />

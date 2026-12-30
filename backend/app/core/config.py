@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 from typing import List
 
@@ -20,10 +21,19 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = Field(default="HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60 * 24)
 
+    # Everyone must set up two-step sign-in before they can do anything else
+    REQUIRE_TWO_STEP: bool = False
+
+    PDF_PASSWORD: str | None = None  # opens the test bank statement
+
+    # Amounts just under this suggest structuring. Set it to your country's limit, in your currency.
+    REPORTING_LIMIT: float = Field(default=10_000, gt=0)
+
     # Automatic pipeline (python manage.py work)
     INBOX_DIR: str = os.path.join(BACKEND_DIR, "..", "inbox")
     REMIND_EVERY_HOURS: float = 24
     ESCALATE_AFTER_REMINDERS: int = 3
+    SANCTIONS_UPDATE_HOURS: float = Field(default=24, ge=0)  # 0 stops the daily downloads
     SPOT_CHECK_RATE: float = Field(default=0.05, ge=0, le=1)
 
     # Reminder emails. Without SMTP_HOST, reminders appear only in the app.
@@ -34,6 +44,12 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     SMTP_FROM: str = "aegis@localhost"
     ESCALATION_EMAIL: str | None = None
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def use_the_installed_driver(cls, value: str) -> str:
+        # Plain postgresql:// means a different driver in each SQLAlchemy version. We install psycopg2.
+        return re.sub(r"^postgres(ql)?://", "postgresql+psycopg2://", value)
 
     @field_validator("JWT_SECRET")
     @classmethod

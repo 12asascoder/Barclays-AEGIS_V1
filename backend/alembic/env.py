@@ -15,7 +15,7 @@ from app.core.config import settings
 config = context.config
 
 # Override sqlalchemy.url with our settings
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))  # % is special in ini files
 
 # Interpret the config file for Python logging.
 if config.config_file_name is not None:

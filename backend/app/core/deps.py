@@ -5,20 +5,33 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..db.session import get_db
-from .security import decode_access_token
+from .config import settings
+from .security import decode_access_token, password_stamp
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+TWO_STEP_FIRST = "Set up two-step sign-in to continue"
+
+
+def get_signed_in(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     try:
-        user_id = int(decode_access_token(token)["user_id"])
+        claims = decode_access_token(token)
+        user_id = int(claims["user_id"])
     except Exception:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid auth token")
     user = db.get(models.User, user_id)
     # checked on every request, so deactivation takes effect on existing tokens
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found or deactivated")
+    if claims.get("stamp") != password_stamp(user):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Your sign-in details have changed. Sign in again")
+    return user
+
+
+def get_current_user(user=Depends(get_signed_in)):
+    if settings.REQUIRE_TWO_STEP and not user.two_step_on:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=TWO_STEP_FIRST)
     return user
 
 

@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 from .. import models
 from ..core.deps import get_current_user, require_role, visible_cases, visible_sars
 from ..db.session import get_db
-from ..schemas import DecisionRequest, SARDetail, SARGenerateRequest, SARRead
-from ..services.ai_service import generate_sar
+from ..schemas import Id, DecisionRequest, RevisionRequest, SARDetail, SARGenerateRequest, SARRead
+from ..services.ai_service import generate_sar, revise_sar
 
 router = APIRouter()
 
@@ -26,9 +26,28 @@ def _get_visible(db, user, sar_id):
 
 @router.post("/generate", response_model=SARRead)
 def generate(payload: SARGenerateRequest, db: Session = Depends(get_db), user=Depends(require_role("analyst"))):
-    if not visible_cases(db, user).filter(models.Case.id == payload.case_id).first():
+    case = visible_cases(db, user).filter(models.Case.id == payload.case_id).first()
+    if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    if case.status == models.CaseStatus.closed:
+        raise HTTPException(status_code=409, detail="This case is closed. Open a new case for new activity")
+    case.assigned_to = case.assigned_to or user.id
     return generate_sar(db, payload.case_id, user.id)
+
+
+@router.post("/{sar_id}/revise", response_model=SARRead)
+def revise(sar_id: Id, payload: RevisionRequest, db: Session = Depends(get_db), user=Depends(require_role("analyst"))):
+    """Save an edited version. The editor becomes its author, so someone else has to approve it."""
+    sar = _get_visible(db, user, sar_id)
+    if sar.decision not in ("pending", "returned"):
+        raise HTTPException(status_code=409, detail="Only a report that is waiting or was sent back can be edited")
+    if sar.id != max(s.id for s in sar.case.sars):
+        raise HTTPException(status_code=409, detail="There is a newer version of this report")
+    sar.case.assigned_to = sar.case.assigned_to or user.id
+    try:
+        return revise_sar(db, sar, user.id, payload.narrative.strip())
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=f"Not saved, because a cited transaction is wrong. {e}")
 
 
 @router.get("/", response_model=list[SARRead])
@@ -37,7 +56,7 @@ def list_sars(db: Session = Depends(get_db), user=Depends(get_current_user)):
 
 
 @router.get("/{sar_id}", response_model=SARDetail)
-def get_sar(sar_id: int, db: Session = Depends(get_db), user=Depends(get_current_user)):
+def get_sar(sar_id: Id, db: Session = Depends(get_db), user=Depends(get_current_user)):
     return _get_visible(db, user, sar_id)
 
 
@@ -67,17 +86,17 @@ def _decide(db, user, sar_id, decision, note=None):
 
 
 @router.post("/{sar_id}/approve")
-def approve_sar(sar_id: int, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
+def approve_sar(sar_id: Id, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
     return _decide(db, user, sar_id, "approved")
 
 
 @router.post("/{sar_id}/decision")
-def decide(sar_id: int, payload: DecisionRequest, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
+def decide(sar_id: Id, payload: DecisionRequest, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
     return _decide(db, user, sar_id, payload.decision, payload.note)
 
 
 @router.get("/{sar_id}/package")
-def filing_package(sar_id: int, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
+def filing_package(sar_id: Id, db: Session = Depends(get_db), user=Depends(require_role("admin"))):
     """Everything needed to file an approved report by hand."""
     sar = _get_visible(db, user, sar_id)
     if not sar.approved:

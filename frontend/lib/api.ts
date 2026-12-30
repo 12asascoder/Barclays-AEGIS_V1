@@ -48,6 +48,7 @@ export const authAPI = {
     })
   },
   register: (data: any) => api.post('/auth/register', data),
+  changePassword: (current_password: string, new_password: string) => api.post('/auth/password', { current_password, new_password }),
 }
 
 // Cases API
@@ -55,6 +56,7 @@ export const casesAPI = {
   list: () => api.get('/cases/'),
   get: (id: number) => api.get(`/cases/${id}`),
   create: (data: any) => api.post('/cases/', data),
+  take: (id: number) => api.post(`/cases/${id}/take`),
   customers: () => api.get('/cases/customers'),
   analyze: (id: number) => api.get(`/risk/analyze/${id}`),
 }
@@ -64,12 +66,13 @@ export const sarAPI = {
   list: () => api.get('/sar/'),
   get: (id: number) => api.get(`/sar/${id}`),
   generate: (caseId: number) => api.post('/sar/generate', { case_id: caseId }),
+  revise: (id: number, narrative: string) => api.post(`/sar/${id}/revise`, { narrative }),
   decide: (id: number, decision: string, note: string) => api.post(`/sar/${id}/decision`, { decision, note }),
   package: (id: number) => api.get(`/sar/${id}/package`, { responseType: 'blob' }),
 }
 
 export const DECISIONS: Record<string, string> = {
-  pending: 'Waiting for approval', approved: 'Approved', returned: 'Sent back', rejected: 'Rejected', replaced: 'Replaced by a newer draft',
+  pending: 'Waiting for approval', approved: 'Approved', returned: 'Sent back', rejected: 'Rejected', replaced: 'Replaced by a newer version',
 }
 
 // Approvals API
@@ -93,4 +96,5 @@ export const auditAPI = {
 export const adminAPI = {
   listUsers: () => api.get('/admin/users'),
   setActive: (userId: number, active: boolean) => api.post(`/admin/users/${userId}/${active ? 'activate' : 'deactivate'}`),
+  resetPassword: (userId: number, new_password: string) => api.post(`/admin/users/${userId}/password`, { new_password }),
 }

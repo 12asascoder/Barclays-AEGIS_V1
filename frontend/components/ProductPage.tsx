@@ -16,10 +16,10 @@ const APP = HOSTED ? '/login' : `${REPO}#run-it`
 
 const LAYERS = [
   { name: 'Transactions', text: 'Every payment on the customer’s accounts is read in full, so the report starts from the record and not from memory.' },
-  { name: 'Detection', text: 'AEGIS’s own model and six rules look for structuring, layering, unusual speed, income that doesn’t match, risky places and risky counterparties.' },
+  { name: 'Detection', text: 'AEGIS’s own model and seven rules look for structuring, layering, round trips, funnel accounts, sudden bursts, income that doesn’t match and listed countries.' },
   { name: 'Narrative', text: 'AEGIS writes the first draft and cites the transactions it relied on, so an analyst can trace each claim.' },
-  { name: 'Quality', text: 'Evidence, completeness, confidence and traceability are measured on every draft, and added up to one score.' },
-  { name: 'Review', text: 'The draft faces six checks modelled on a regulatory review. You see the gaps while there’s still time to close them.' },
+  { name: 'Quality', text: 'Evidence, traceability, completeness and the strength of the findings are measured on every draft, and added up to one score.' },
+  { name: 'Review', text: 'The draft faces six checks on wording and detail. You see the gaps while there’s still time to close them.' },
 ]
 
 const STATEMENT = 'A suspicious activity report gets one chance to make its case. AEGIS finds the weak spots first, so the people who read it find the evidence.'

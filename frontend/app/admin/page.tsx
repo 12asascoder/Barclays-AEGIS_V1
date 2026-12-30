@@ -12,6 +12,7 @@ export default function AdminPage() {
   const [users, setUsers] = useState<any[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [resetting, setResetting] = useState<any>(null)
 
   const load = useCallback(() => adminAPI.listUsers().then((r) => setUsers(r.data)).catch((e) => setError(errorText(e, 'Users could not be loaded.'))), [])
   useEffect(() => { load() }, [load])
@@ -37,6 +38,12 @@ export default function AdminPage() {
     if (await run(() => authAPI.register(data), `Account created for ${data.username}`)) form.reset()
   }
 
+  const reset = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const password = String(new FormData(e.currentTarget).get('password'))
+    if (await run(() => adminAPI.resetPassword(resetting.id, password), `New password set for ${resetting.username}, who is now signed out`)) setResetting(null)
+  }
+
   return (
     <ProtectedRoute>
       <div className="max-w-6xl mx-auto space-y-8 animate-fade-in">
@@ -46,6 +53,14 @@ export default function AdminPage() {
         </div>
         {error && <p role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-sm text-red-300">{error}</p>}
         {notice && <p role="status" className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-300">{notice}</p>}
+
+        {resetting && (
+          <form onSubmit={reset} className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-6 flex flex-wrap items-end gap-4 text-sm">
+            <label className="block flex-1 min-w-60">New password for {resetting.username} (8 or more characters)<input name="password" type="password" required minLength={8} maxLength={72} autoFocus autoComplete="new-password" className={field} /></label>
+            <button className="glossy-button">Set password</button>
+            <button type="button" onClick={() => setResetting(null)} className="px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10">Cancel</button>
+          </form>
+        )}
 
         <div className="grid gap-8 lg:grid-cols-[1fr_20rem] items-start">
           <div className="rounded-2xl border border-white/10 overflow-x-auto">
@@ -58,11 +73,12 @@ export default function AdminPage() {
                     <td className="px-6 py-4 capitalize">{u.role}</td>
                     <td className={`px-6 py-4 ${u.is_active ? 'text-emerald-400' : 'text-slate-500'}`}>{u.is_active ? 'Active' : 'Deactivated'}</td>
                     <td className="px-6 py-4 text-right">
-                      {u.id !== user?.id && (
+                      {u.id !== user?.id && u.username !== 'aegis-pipeline' && (<div className="flex justify-end gap-2">
+                        <button onClick={() => { setResetting(u); setError(''); setNotice('') }} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">Reset password</button>
                         <button onClick={() => run(() => adminAPI.setActive(u.id, !u.is_active), `${u.username} ${u.is_active ? 'deactivated' : 'activated'}`)} className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10">
                           {u.is_active ? 'Deactivate' : 'Activate'}
                         </button>
-                      )}
+                      </div>)}
                     </td>
                   </tr>
                 ))}
@@ -75,7 +91,7 @@ export default function AdminPage() {
             <label className="block">Full name<input name="full_name" required className={field} /></label>
             <label className="block">Username<input name="username" required minLength={3} autoComplete="off" className={field} /></label>
             <label className="block">Email<input name="email" type="email" required autoComplete="off" className={field} /></label>
-            <label className="block">Password (8 or more characters)<input name="password" type="password" required minLength={8} autoComplete="new-password" className={field} /></label>
+            <label className="block">Password (8 or more characters)<input name="password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" className={field} /></label>
             <label className="block">Role
               <select name="role" className={`${field} bg-dark-800`}><option value="analyst">Analyst</option><option value="auditor">Auditor</option><option value="admin">Admin</option></select>
             </label>

@@ -1,6 +1,6 @@
 # Deployment
 
-AEGIS is three processes, an API, a pipeline worker and a website, with the first and last behind one HTTPS proxy. These steps are for a Linux server with Python 3.11+, Node.js 18+ and nginx. They haven't been run on a live server yet, so try them on a staging machine first.
+AEGIS is three processes, an API, a pipeline worker and a website, with the first and last behind one HTTPS proxy. These steps are for a Linux server with Python 3.11+, Node.js 20.9+ and nginx. They haven't been run on a live server yet, so try them on a staging machine first.
 
 ## Before you start
 
@@ -71,11 +71,13 @@ server {
     server_name aegis.example.com;
     ssl_certificate     /etc/letsencrypt/live/aegis.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/aegis.example.com/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     location /api/ {
         proxy_pass http://127.0.0.1:3002;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;  # sign-in limits count failures per address
     }
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -93,4 +95,5 @@ server {
 - **Health:** `curl http://127.0.0.1:3002/healthz` on the server returns `{"status":"ok"}`.
 - **Backup:** `pg_dump "$DATABASE_URL" > aegis.sql`, or `sqlite3 backend/aegis.db ".backup aegis-backup.db"`.
 - **Update:** back up, pull the new version, repeat the install, migrate and build commands, then restart all three services.
-- **Still missing:** AEGIS doesn't limit sign-in attempts or requests. Add a limit in nginx before opening it to the internet.
+- **Country lists:** update `backend/app/services/country_risk.py` after each FATF meeting in February, June and October.
+- **Still missing:** two-factor or single sign-on, sanctions screening, an outside security test, and a limit on ordinary requests. Failed sign-ins are limited.
