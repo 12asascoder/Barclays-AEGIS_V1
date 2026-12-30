@@ -12,3 +12,10 @@ venv/
 *.db-shm
 .run/
 *.tsbuildinfo
+
+# GitHub Pages build
+frontend/out/
+frontend/.pages/
+
+# Transaction files dropped in for import
+inbox/

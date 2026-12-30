@@ -1,11 +1,9 @@
-"""SAR generation: gather the case facts, then draft with the LLM or, with no API key, from the facts alone."""
+"""SAR drafting: gather the case facts and write the narrative from them. Nothing leaves this machine."""
+import re
 from datetime import datetime
 
 from .. import models
-from ..core.config import settings
-from . import llm_service
-from .risk_analysis_service import analyze_transaction_risk
-from .template_store import query_templates
+from .risk_analysis_service import analyze_transactions
 
 MAX_CITED = 12
 
@@ -14,12 +12,13 @@ def _label(name: str) -> str:
     return name.replace("_", " ")
 
 
-def gather_facts(db, case) -> dict:
+def gather_facts(case, since=None) -> dict:
     customer = case.customer
-    txs = sorted((t for a in customer.accounts for t in a.transactions), key=lambda t: t.timestamp) if customer else []
-    risk = analyze_transaction_risk(db, case.id) if customer else {}
+    txs = sorted((t for a in customer.accounts for t in a.transactions if since is None or t.timestamp >= since),
+                 key=lambda t: t.timestamp) if customer else []
+    risk = analyze_transactions(customer, txs) if customer else {}
     cited = sorted(sorted(txs, key=lambda t: t.amount, reverse=True)[:MAX_CITED], key=lambda t: t.timestamp)
-    return {"customer": customer, "txs": txs, "cited": cited, "detections": risk.get("detections", []), "risk_level": risk.get("risk_level")}
+    return {"customer": customer, "txs": txs, "cited": cited, "detections": risk.get("detections", []), "model": risk.get("model")}
 
 
 def compose_narrative(case, facts: dict) -> str:
@@ -59,34 +58,47 @@ def compose_narrative(case, facts: dict) -> str:
     return "\n\n".join(parts)
 
 
-def build_prompt(case, facts: dict) -> str:
-    guidance = "\n".join(f"- {t}" for t in query_templates(f"{case.title} {case.description or ''}"))
-    return f"Write the SAR narrative from these facts.\n\n{compose_narrative(case, facts)}\n\nDrafting guidance:\n{guidance}"
+def check_facts(narrative: str, facts: dict) -> list[str]:
+    """Compare every transaction line and the totals in a narrative with the records. Returns what's wrong."""
+    known = {t.txn_id: t for t in facts["txs"]}
+    problems = []
+    for day, txn_id, amount in re.findall(r"^- (\d\d \w{3} \d{4})  (\S+)  .+?  (-?[\d,]+\.\d\d)$", narrative, re.M):
+        t = known.get(txn_id)
+        if not t:
+            problems.append(f"{txn_id} is not one of this customer's transactions")
+        elif (f"{t.timestamp:%d %b %Y}", f"{t.amount:,.2f}") != (day, amount):
+            problems.append(f"{txn_id} doesn't match its record")
+    problems += [f"{t.txn_id} should be cited but isn't" for t in facts["cited"] if t.txn_id not in narrative]
+    if facts["txs"]:
+        total = f"{len(facts['txs'])} transactions occurred in that period, with a combined amount of {sum(t.amount for t in facts['txs']):,.2f}."
+        if total not in narrative:
+            problems.append("the transaction count or total is wrong")
+    return problems
 
 
-def generate_sar(db, case_id: int, user_id: int):
+def generate_sar(db, case_id: int, user_id: int, since=None):
+    """Draft, fact-check, score and store a report. `since` limits it to recent transactions."""
+    from .cqi_service import calculate_cqi
+    from .typology_service import detect_typologies
+
     case = db.get(models.Case, case_id)
     if not case:
         raise ValueError("Case not found")
 
-    facts = gather_facts(db, case)
-    prompt = build_prompt(case, facts)
-    if settings.OPENAI_API_KEY:
-        reply = llm_service.generate(prompt)
-    else:
-        reply = {"text": compose_narrative(case, facts), "model": "built-in", "tokens": 0}
+    facts = gather_facts(case, since)
+    narrative = compose_narrative(case, facts)
+    problems = check_facts(narrative, facts)
+    if problems:
+        raise RuntimeError(f"The draft for {case.case_ref} failed its fact check: {'; '.join(problems)}")
 
     now = datetime.utcnow()
     sar = models.SARReport(sar_ref=f"SAR-{case.case_ref}-{now:%Y%m%d%H%M%S%f}"[:150], case_id=case.id, created_by=user_id,
-                           narrative=reply["text"], approved=False, created_at=now)
+                           narrative=narrative, created_at=now)
     db.add(sar)
     db.flush()
-    invocation = models.AIInvocation(user_id=user_id, sar_id=sar.id, prompt=prompt, response=reply["text"],
-                                     model=reply["model"], tokens=reply["tokens"])
-    db.add(invocation)
-    db.flush()
-    db.add(models.AuditLog(user_id=user_id, action="AI_INVOCATION", entity_type="AIInvocation", entity_id=str(invocation.id),
-                           meta_data=f"sar_id={sar.id}, model={reply['model']}, tokens={reply['tokens']}"))
-    db.commit()
+    db.add(models.AuditLog(user_id=user_id, action="SAR_DRAFTED", entity_type="SARReport", entity_id=str(sar.id),
+                           meta_data=f"writer=built-in, detection_model={(facts['model'] or {}).get('version')}, fact_check=passed"))
+    calculate_cqi(db, sar.id)
+    detect_typologies(db, sar.id, facts["detections"])
     db.refresh(sar)
     return sar

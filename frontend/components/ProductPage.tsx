@@ -10,6 +10,10 @@ import css from './ProductPage.module.css'
 
 const REPO = 'https://github.com/12asascoder/Barclays-AEGIS_V1'
 
+// On GitHub Pages there is no app to sign in to, so those links go to the setup guide.
+const HOSTED = !process.env.NEXT_PUBLIC_STATIC
+const APP = HOSTED ? '/login' : `${REPO}#run-it`
+
 const LAYERS = [
   { name: 'Transactions', text: 'Every payment on the customer’s accounts is read in full, so the report starts from the record and not from memory.' },
   { name: 'Detection', text: 'Six checks look for structuring, layering, unusual speed, income that doesn’t match, risky places and risky counterparties.' },
@@ -41,8 +45,8 @@ const ROLES: [string, boolean, boolean, boolean][] = [
 
 const QUESTIONS = [
   ['Does a high grade mean a regulator will accept the report?', 'No. The review checks whether a report covers what reviewers look for. It can’t judge whether the suspicion is right, so an analyst still reads and decides.'],
-  ['Does AEGIS need an AI account?', 'No. Without an OpenAI key it writes drafts directly from the case data. With one, it uses the model to write a fuller narrative from the same facts.'],
-  ['Where is the data kept?', 'In a database on the machine that runs AEGIS. If you add an OpenAI key, case facts such as the customer’s name and transaction details are sent to OpenAI to write the draft.'],
+  ['Does AEGIS send data to an AI company?', 'No. Detection and writing run on your own machine, and nothing is sent to an outside AI service.'],
+  ['Where is the data kept?', 'In a database on the machine that runs AEGIS.'],
   ['Can someone approve their own report?', 'No. Approval always takes a second person with the admin role.'],
   ['What do I need to run it?', 'Python 3.11 and Node.js 18, or newer. There are no containers or database servers to install.'],
 ]
@@ -113,7 +117,7 @@ export default function ProductPage() {
             <a href="#roles">Roles</a>
             <a href="#questions">Questions</a>
           </div>
-          <Link href="/login" className={css.navButton}>Sign in</Link>
+          <Link href={APP} className={css.navButton}>{HOSTED ? 'Sign in' : 'Run it'}</Link>
         </nav>
       </header>
 
@@ -122,7 +126,7 @@ export default function ProductPage() {
           <h1>Reports that hold up.</h1>
           <p>AEGIS turns a suspicious activity case into a report that’s been tested before anyone else reads it.</p>
           <div className={css.actions}>
-            <Link href="/login" className={css.button}>Open AEGIS</Link>
+            <Link href={APP} className={css.button}>{HOSTED ? 'Open AEGIS' : 'Run AEGIS'}</Link>
             <a href="#inside" className={css.textLink}>See what’s inside</a>
           </div>
           <Scene3D kind="shield" dark={dark} className={css.heroScene} label="The AEGIS shield, made of metal, ceramic and glass layers, turning slowly" />
@@ -212,7 +216,7 @@ export default function ProductPage() {
 
         <section className={css.close}>
           <h2>Make the next one hold up.</h2>
-          <Link href="/login" className={css.button}>Open AEGIS</Link>
+          <Link href={APP} className={css.button}>{HOSTED ? 'Open AEGIS' : 'Run AEGIS'}</Link>
         </section>
       </main>
 
@@ -230,7 +234,7 @@ export default function ProductPage() {
           <div className={css.columns}>
             <FooterColumn title="Product" links={[['Inside', '#inside'], ['Review', '#review'], ['Patterns', '#patterns'], ['Questions', '#questions']]} />
             <FooterColumn title="Project" links={[['GitHub', REPO], ['Architecture', `${REPO}/blob/main/ARCHITECTURE.md`], ['Deployment', `${REPO}/blob/main/DEPLOYMENT.md`]]} />
-            <FooterColumn title="Access" links={[['Sign in', '/login'], ['Roles', '#roles']]} />
+            <FooterColumn title="Access" links={[[HOSTED ? 'Sign in' : 'Run it', APP], ['Roles', '#roles']]} />
           </div>
         </div>
         <div className={css.wordmark} aria-hidden>aegis</div>

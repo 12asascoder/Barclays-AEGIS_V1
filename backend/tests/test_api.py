@@ -3,7 +3,6 @@ import os
 import tempfile
 
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
-os.environ["OPENAI_API_KEY"] = ""
 
 from datetime import datetime, timedelta
 
@@ -104,7 +103,7 @@ def test_approval_needs_a_different_admin(auth, sar):
 def test_audit_keeps_details_and_is_restricted(auth, sar):
     assert client.get("/api/audit/", headers=auth["analyst"]).status_code == 403
     logs = client.get("/api/audit/", headers=auth["auditor"]).json()
-    assert any(l["action"] == "AI_INVOCATION" and "model=" in l["meta_data"] for l in logs)
+    assert any(l["action"] == "SAR_DRAFTED" and "fact_check=passed" in l["meta_data"] for l in logs)
 
 
 def test_deactivation_ends_existing_sessions(auth):
@@ -113,13 +112,11 @@ def test_deactivation_ends_existing_sessions(auth):
     assert client.post("/api/admin/users/1/deactivate", headers=auth["admin"]).status_code == 400
 
 
-def test_llm_failure_saves_nothing(auth, monkeypatch):
-    from app.services import ai_service, llm_service
-
-    def boom(_):
-        raise llm_service.LLMError("down")
-    monkeypatch.setattr(ai_service.settings, "OPENAI_API_KEY", "x")
-    monkeypatch.setattr(llm_service, "generate", boom)
+def test_failed_fact_check_saves_nothing(auth, monkeypatch):
+    from app.services import ai_service
+    real = ai_service.compose_narrative
+    monkeypatch.setattr(ai_service, "compose_narrative", lambda *a: real(*a).replace("9,400.00", "9,500.00"))
     before = len(client.get("/api/sar/", headers=auth["admin"]).json())
-    assert client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 2}).status_code == 502
+    with pytest.raises(RuntimeError, match="fact check"):
+        client.post("/api/sar/generate", headers=auth["admin"], json={"case_id": 2})
     assert len(client.get("/api/sar/", headers=auth["admin"]).json()) == before

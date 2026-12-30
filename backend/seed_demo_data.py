@@ -104,7 +104,7 @@ def seed_accounts_and_txns(customers):
             else:
                 txns = [(random.uniform(500, 95000), random.choice(["wire_transfer", "cash_deposit", "ach", "check"]), now - timedelta(days=random.randint(1, 90)), None) for _ in range(random.randint(8, 20))]
             for j, (amount, kind, when, note) in enumerate(txns):
-                db.add(Transaction(txn_id=f"TXN-{acc_id}-{j:03d}", amount=round(amount, 2), txn_type=kind, account_id=acc.id, timestamp=when, meta_data=note))
+                db.add(Transaction(txn_id=f"TXN-{acc_id}-{j:03d}", amount=round(amount, 2), txn_type=kind, account_id=acc.id, timestamp=when, meta_data=note, screened_at=now))
         else:
             accounts[cid] = existing
     db.commit()
@@ -203,6 +203,7 @@ def seed_sars(cases, users):
                 created_by=analyst.id,
                 narrative=NARRATIVES[i % len(NARRATIVES)],
                 approved=case.status == CaseStatus.closed,
+                decision="approved" if case.status == CaseStatus.closed else "pending",
                 created_at=case.created_at + timedelta(days=random.randint(0, 3)),
             )
             db.add(sar)

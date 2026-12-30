@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:pages": "./build-pages.sh",
     "start": "next start"
   },
   "dependencies": {

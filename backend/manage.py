@@ -6,6 +6,7 @@ Database management for the AEGIS backend
   python manage.py migrate:down   Undo the last migration
   python manage.py seed           Load the demo data
   python manage.py import-pdf     Load the test bank statement (testpdf.pdf)
+  python manage.py work           Run the automatic pipeline until stopped (add --once for one pass)
   python manage.py create-admin   Create an admin account (for installs without demo data)
 """
 import subprocess
@@ -41,7 +42,29 @@ def create_admin():
     print(f"Created admin {user.username}")
 
 
+def work(once: bool):
+    import logging
+    import time
+    from app.db.session import get_session
+    from app.services.pipeline import run_once
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    while True:
+        with get_session() as db:
+            problems = run_once(db)
+        for p in problems:
+            print("Pipeline:", p, file=sys.stderr, flush=True)
+        if once:
+            return bool(problems)
+        time.sleep(30)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["work"] and sys.argv[2:] in ([], ["--once"]):
+        try:
+            sys.exit(work("--once" in sys.argv))
+        except KeyboardInterrupt:
+            sys.exit(0)
     if sys.argv[1:] == ["create-admin"]:
         sys.exit(create_admin())
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:

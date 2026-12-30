@@ -71,6 +71,10 @@ class Transaction(Base):
     account_id = Column(Integer, ForeignKey("accounts.id"), nullable=False)
     timestamp = Column(DateTime, default=datetime.utcnow)
     meta_data = Column(Text, nullable=True)  # Renamed from 'metadata' to avoid SQLAlchemy reserved word
+    direction = Column(String(3), nullable=True)  # "in" or "out"; empty when the source didn't say
+    counterparty = Column(String(200), nullable=True)
+    country = Column(String(100), nullable=True)
+    screened_at = Column(DateTime, nullable=True, index=True)  # empty until the pipeline has checked it
 
     account = relationship("Account", back_populates="transactions")
 
@@ -100,12 +104,20 @@ class SARReport(Base):
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     narrative = Column(Text, nullable=True)
     approved = Column(Boolean, default=False)
+    # pending, approved, returned, rejected, or replaced (by a newer automatic draft)
+    decision = Column(String(20), nullable=False, default="pending", server_default="pending", index=True)
+    decided_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    reminders_sent = Column(Integer, nullable=False, default=0, server_default="0")
+    last_reminded_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
     case = relationship("Case", back_populates="sars")
     cqi = relationship("CQIScore", back_populates="sar", uselist=False)
-    author = relationship("User")
+    author = relationship("User", foreign_keys=[created_by])
+    decider = relationship("User", foreign_keys=[decided_by])
     typologies = relationship("TypologyDetection")
 
     @property
@@ -123,6 +135,10 @@ class SARReport(Base):
     @property
     def author_name(self):
         return self.author.full_name or self.author.username
+
+    @property
+    def decided_by_name(self):
+        return self.decider and (self.decider.full_name or self.decider.username)
 
 
 class CQIScore(Base):
@@ -174,3 +190,29 @@ class AIInvocation(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="ai_invocations")
+
+
+class Screening(Base):
+    """One automatic check of one customer's new transactions, kept whether or not it raised a case."""
+    __tablename__ = "screenings"
+    id = Column(Integer, primary_key=True, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False, index=True)
+    case_id = Column(Integer, ForeignKey("cases.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    transactions = Column(Integer, nullable=False)
+    model_score = Column(Float, nullable=True)  # rank among ordinary accounts, 0-1; empty with too few transactions
+    model_version = Column(String(20), nullable=True)
+    findings = Column(Text, nullable=False)  # JSON list
+    spot_check = Column(Boolean, nullable=False, default=False)  # dismissed, but chosen for a person to check
+    checked_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    checked_at = Column(DateTime, nullable=True)
+
+    customer = relationship("Customer")
+
+
+class PipelineState(Base):
+    """A single row that shows whether the automatic pipeline is alive."""
+    __tablename__ = "pipeline_state"
+    id = Column(Integer, primary_key=True)
+    last_run_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)

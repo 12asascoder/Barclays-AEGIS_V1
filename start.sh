@@ -17,6 +17,7 @@ trap 'kill $(cat .run/*.pid) 2>/dev/null; rm -f .run/*.pid' EXIT
 trap 'exit 0' INT TERM
 
 (cd backend && exec venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 3002) & echo $! > .run/backend.pid
+(cd backend && exec venv/bin/python manage.py work) & echo $! > .run/pipeline.pid
 (cd frontend && exec node node_modules/next/dist/bin/next dev -p 3000) & echo $! > .run/frontend.pid
 
 echo

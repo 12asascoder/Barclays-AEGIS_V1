@@ -28,7 +28,7 @@ def metrics(db: Session = Depends(get_db), user=Depends(get_current_user)):
 
     return {
         "sar_volume": db.query(models.SARReport).count(),
-        "pending_sars": db.query(models.SARReport).filter(models.SARReport.approved.is_(False)).count(),
+        "pending_sars": db.query(models.SARReport).filter(models.SARReport.decision == "pending").count(),
         "open_cases": db.query(models.Case).filter(models.Case.status != models.CaseStatus.closed).count(),
         "average_cqi": round(sum(scores) / len(scores) * 100, 1) if scores else 0.0,
         "typology_counts": dict(kinds),

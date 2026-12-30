@@ -7,8 +7,6 @@ import sys
 from datetime import datetime
 from app.db.session import get_session
 from app.services.ai_service import generate_sar
-from app.services.cqi_service import calculate_cqi
-from app.services.typology_service import detect_typologies
 from app.models import Customer, Account, Transaction, Case, CaseStatus, User
 
 import pdfplumber
@@ -189,7 +187,9 @@ def import_all_transactions():
                 amount=txn_data['amount'],
                 txn_type=txn_data['txn_type'],
                 meta_data=f"Page: {txn_data['page']} | {txn_data['narration']} | Ref: {txn_data['ref_no']} | Balance: {txn_data['balance']}",
-                timestamp=txn_date
+                timestamp=txn_date,
+                direction='in' if txn_data['txn_type'] == 'deposit' else 'out',
+                screened_at=datetime.utcnow()  # this script opens the case itself
             )
             db.add(txn)
             imported_count += 1
@@ -224,8 +224,6 @@ def import_all_transactions():
         author = db.query(User).filter(User.username == "analyst1").one()
         case.assigned_to = author.id
         sar = generate_sar(db, case.id, author.id)
-        calculate_cqi(db, sar.id)
-        detect_typologies(db, sar.id)
         print(f"✓ Created SAR: {sar.sar_ref}")
     
     db.commit()

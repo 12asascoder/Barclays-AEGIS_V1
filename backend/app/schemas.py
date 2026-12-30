@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 from enum import Enum
 
@@ -87,6 +87,7 @@ class SARRead(BaseModel):
     created_by: int
     narrative: Optional[str]
     approved: bool
+    decision: str
     created_at: datetime
     case_ref: Optional[str] = None
     case_title: Optional[str] = None
@@ -117,10 +118,42 @@ class TypologyRead(BaseModel):
 
 
 class SARDetail(SARRead):
+    decided_by_name: Optional[str] = None
+    decided_at: Optional[datetime] = None
+    decision_note: Optional[str] = None
     author_name: Optional[str] = None
     customer: Optional[CustomerRead] = None
     cqi: Optional[CQIRead] = None
     typologies: list[TypologyRead] = []
+
+
+class DecisionRequest(BaseModel):
+    decision: Literal["approved", "returned", "rejected"]
+    note: Optional[str] = Field(None, max_length=2000)
+
+
+class PendingApproval(SARRead):
+    customer: Optional[CustomerRead] = None
+    author_name: Optional[str] = None
+    typologies: list[TypologyRead] = []
+    reminders_sent: int
+    last_reminded_at: Optional[datetime] = None
+
+
+class ScreeningRead(BaseModel):
+    id: int
+    customer: CustomerRead
+    created_at: datetime
+    transactions: int
+    model_score: Optional[float]
+    findings: str
+
+    class Config:
+        from_attributes = True
+
+
+class SpotCheckRequest(BaseModel):
+    agree: bool
 
 
 # Audit

@@ -11,16 +11,17 @@ KEYWORD_RULES = [
 ]
 
 
-def detect_typologies(db, sar_id: int):
+def detect_typologies(db, sar_id: int, detections=None):
     """Transaction findings first; narrative keywords fill in types the transactions did not show."""
     sar = db.query(models.SARReport).filter(models.SARReport.id == sar_id).first()
     if not sar:
         raise ValueError("SAR not found")
 
     found = {}
-    if sar.case_id:
-        for d in analyze_transaction_risk(db, sar.case_id).get("detections", []):
-            found[d["type"]] = (d["score"], d["severity"], d["evidence"])
+    if detections is None:
+        detections = analyze_transaction_risk(db, sar.case_id).get("detections", []) if sar.case_id else []
+    for d in detections:
+        found[d["type"]] = (d["score"], d["severity"], d["evidence"])
     narrative = (sar.narrative or "").lower()
     for kind, score, stems, evidence in KEYWORD_RULES:
         if kind not in found and any(s in narrative for s in stems):

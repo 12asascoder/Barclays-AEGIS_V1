@@ -9,27 +9,49 @@ Detects:
 - Counterparty risk propagation
 """
 from .. import models
+from . import detection_model
 from sqlalchemy.orm import Session
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import timedelta, timezone
 from typing import List, Dict, Any
 from collections import Counter
 
 
 def analyze_transaction_risk(db: Session, case_id: int) -> Dict[str, Any]:
-    """
-    Comprehensive risk analysis of transaction patterns
-    Returns structured risk intelligence profile
-    """
+    """Everything known about the case's customer, checked against the rules and the model"""
     case = db.query(models.Case).filter(models.Case.id == case_id).first()
-    if not case or not case.customer_id:
+    if not case or not case.customer:
         return {"error": "Case or customer not found"}
-    
-    customer = db.query(models.Customer).filter(models.Customer.id == case.customer_id).first()
-    transactions = []
-    for account in customer.accounts:
-        transactions.extend(account.transactions)
-    
+    return analyze_transactions(case.customer, [t for a in case.customer.accounts for t in a.transactions])
+
+
+CREDIT = ("deposit", "credit", "incoming")
+DEBIT = ("withdraw", "debit", "payment", "purchase", "outgoing")
+
+
+def _incoming(t):
+    """True, False, or None when the record doesn't say"""
+    if t.direction:
+        return t.direction == "in"
+    kind = t.txn_type.lower()
+    return True if any(w in kind for w in CREDIT) else False if any(w in kind for w in DEBIT) else None
+
+
+def model_finding(transactions: List) -> Dict[str, Any] | None:
+    """Score the most recent five days with AEGIS's own model"""
+    if not transactions:
+        return None
+    start = max(t.timestamp for t in transactions) - timedelta(days=detection_model.WINDOW_DAYS)
+    recent = [t for t in transactions if t.timestamp >= start]
+    incoming = [_incoming(t) for t in recent]
+    names = [t.counterparty for t in recent]
+    # Partly filled columns would mislead the model, so they count as unknown
+    return detection_model.score([t.timestamp.replace(tzinfo=timezone.utc).timestamp() for t in recent], [abs(t.amount) for t in recent],
+                                 None if None in incoming else incoming, names if all(names) else None)
+
+
+def analyze_transactions(customer, transactions: List) -> Dict[str, Any]:
+    """Structured risk profile of one customer's transactions"""
     risk_profile = {
         "customer_id": customer.id,
         "customer_name": customer.name,
@@ -103,6 +125,18 @@ def analyze_transaction_risk(db: Session, case_id: int) -> Dict[str, Any]:
             "severity": "MEDIUM" if counterparty_score < 0.8 else "HIGH",
             "evidence": "Transactions with potentially high-risk counterparties",
             "recommendation": "Conduct counterparty due diligence"
+        })
+    
+    # 7. AEGIS's own model
+    model = model_finding(transactions)
+    risk_profile["model"] = model and {**model, "version": detection_model.info()["version"]}
+    if model and model["alert"]:
+        risk_profile["detections"].append({
+            "type": "learned_pattern",
+            "score": model["rank"],
+            "severity": "HIGH",
+            "evidence": f"AEGIS's model ranks the last five days above {model['rank']:.1%} of ordinary accounts" + (", mainly for: " + "; ".join(model["reasons"]) if model["reasons"] else ""),
+            "recommendation": "Review the last five days of transactions together"
         })
     
     # Overall risk score
@@ -208,7 +242,7 @@ def _evaluate_geographic_risk(transactions: List) -> float:
     risk_count = 0
     
     for t in transactions:
-        metadata = (t.meta_data or "").lower()
+        metadata = f"{t.country or ''} {t.meta_data or ''}".lower()
         if any(keyword in metadata for keyword in high_risk_keywords):
             risk_count += 1
     

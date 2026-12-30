@@ -20,8 +20,20 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = Field(default="HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=60 * 24)
 
-    OPENAI_API_KEY: str | None = None
-    OPENAI_MODEL: str = "gpt-4o-mini"
+    # Automatic pipeline (python manage.py work)
+    INBOX_DIR: str = os.path.join(BACKEND_DIR, "..", "inbox")
+    REMIND_EVERY_HOURS: float = 24
+    ESCALATE_AFTER_REMINDERS: int = 3
+    SPOT_CHECK_RATE: float = Field(default=0.05, ge=0, le=1)
+
+    # Reminder emails. Without SMTP_HOST, reminders appear only in the app.
+    APP_URL: str = "http://localhost:3000"
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM: str = "aegis@localhost"
+    ESCALATION_EMAIL: str | None = None
 
     @field_validator("JWT_SECRET")
     @classmethod
