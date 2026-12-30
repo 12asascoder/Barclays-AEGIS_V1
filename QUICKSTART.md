@@ -1,5 +1,7 @@
 # Quick start
 
+To install AEGIS so it runs by itself, use `./install.sh` ([details](README.md#install-it)). The steps below only try it out.
+
 You need Python 3.11+ and Node.js 20.9+.
 
 ```bash

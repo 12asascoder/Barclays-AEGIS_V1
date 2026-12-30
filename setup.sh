@@ -30,4 +30,4 @@ echo "Installing frontend packages..."
 npm --prefix frontend ci --no-audit --no-fund --loglevel=error
 
 echo
-echo "Setup complete. Start AEGIS with ./start.sh"
+[ -n "${AEGIS_DEMO:-}" ] || echo "Setup complete. Start AEGIS with ./start.sh"

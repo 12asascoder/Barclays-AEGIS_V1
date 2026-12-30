@@ -1,14 +1,15 @@
 # File guide
 
 ```
-setup.sh, start.sh, stop.sh   Set up, run and stop AEGIS
+install.sh                    Installs AEGIS as background services
+setup.sh, start.sh, stop.sh   Set up, run and stop AEGIS without installing
 testpdf.pdf                   Test bank statement
 docs/readme/                  README animations
 inbox/                        Drop transaction CSVs here (created on first run)
 .github/workflows/pages.yml   Publishes the product page
 
 backend/
-  manage.py                   migrate, seed, import-pdf, create-admin, work
+  manage.py                   migrate, seed, import-pdf, update-sanctions, create-admin, reset-two-step, work
   seed_demo_data.py           Demo users, customers, cases and reports
   import_all_pdf_transactions.py   Bank statement import
   ml/                         Trains and tests the detection model

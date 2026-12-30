@@ -1,5 +1,7 @@
 # Deployment
 
+To run AEGIS on your own computer, use `./install.sh` and skip this page. This is for a server that other people reach.
+
 AEGIS is three processes, an API, a pipeline worker and a website, with the first and last behind one HTTPS proxy. These steps are for a Linux server with Python 3.11+, Node.js 20.9+ and nginx. They haven't been run on a live server yet, so try them on a staging machine first.
 
 ## Before you start
@@ -16,6 +18,7 @@ JWT_SECRET=<output of: openssl rand -hex 32>
 DATABASE_URL=postgresql://user:password@host:5432/aegis
 BACKEND_CORS_ORIGINS=["https://aegis.example.com"]
 ACCESS_TOKEN_EXPIRE_MINUTES=480
+REQUIRE_TWO_STEP=true
 ```
 
 SQLite is fine for one small server. Use Postgres for more than one API process or machine.
@@ -27,7 +30,10 @@ python3 -m venv backend/venv
 backend/venv/bin/pip install -r backend/requirements.txt
 backend/venv/bin/python backend/manage.py migrate
 backend/venv/bin/python backend/manage.py create-admin
+backend/venv/bin/python backend/manage.py update-sanctions
 ```
+
+The last command downloads the sanctions lists; the pipeline then updates them daily. If the only admin is locked out, run `manage.py reset-two-step USERNAME`.
 
 Create the other accounts from the Users page. Run the API with systemd:
 
@@ -96,4 +102,4 @@ server {
 - **Backup:** `pg_dump "$DATABASE_URL" > aegis.sql`, or `sqlite3 backend/aegis.db ".backup aegis-backup.db"`.
 - **Update:** back up, pull the new version, repeat the install, migrate and build commands, then restart all three services.
 - **Country lists:** update `backend/app/services/country_risk.py` after each FATF meeting in February, June and October.
-- **Still missing:** two-factor or single sign-on, sanctions screening, an outside security test, and a limit on ordinary requests. Failed sign-ins are limited.
+- **Still missing:** single sign-on, an outside security test, and a limit on ordinary requests. Failed sign-ins are limited.

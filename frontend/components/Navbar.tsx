@@ -18,7 +18,7 @@ export default function Navbar() {
   const isAdmin = user?.role === 'admin'
   useEffect(() => {
     if (!isAdmin) return
-    const check = () => approvalsAPI.inbox().then((r) => setWaiting(r.data.pending.length + r.data.spot_checks.length)).catch(() => {}) // the approvals page shows errors
+    const check = () => approvalsAPI.inbox().then((r) => setWaiting(r.data.pending.length + r.data.spot_checks.length + r.data.sanctions.length)).catch(() => {}) // the approvals page shows errors
     check()
     const timer = setInterval(check, 60_000)
     return () => clearInterval(timer)

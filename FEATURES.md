@@ -21,7 +21,17 @@ The limit is `REPORTING_LIMIT` in `.env`, 10,000 by default. Set it to your coun
 
 The model's test results are in `backend/ml/report.json`. It needs at least three transactions in five days, and works better when the data says which way the money moved. It doesn't use counterparty names; the rules do.
 
-**Not included:** AEGIS doesn't screen names against sanctions or politically exposed person lists.
+## Sanctions checks
+
+Customer names and counterparties are compared with the UN, US (OFAC SDN) and UK lists, when a name is new and again whenever a list changes. The comparison ignores accents, word order, titles and company endings, allows for common spellings, and counts rare words more than common ones. Ships, aircraft and aliases the lists call low quality are left out, and a one-word name has to match exactly.
+
+A match is only a question. An admin answers it under **Approvals**: yes opens a case and drafts a report, no is remembered. If a list can't be downloaded, the previous one stays in use and Approvals says so.
+
+**Not included:** lists of politically exposed people, dates of birth (AEGIS doesn't hold your customers'), names written in other alphabets, and freezing or reporting funds. Follow your own sanctions procedure for those.
+
+## Signing in
+
+Anyone can turn on two-step sign-in under **Your account**, which asks for a code from an authenticator app as well as the password. It gives ten backup codes. Each code works once, and repeated wrong codes lock the account for 15 minutes. An admin can reset it for someone who has lost both. `REQUIRE_TWO_STEP=true` makes everyone set it up first.
 
 ## Report drafting
 

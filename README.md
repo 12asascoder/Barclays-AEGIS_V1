@@ -11,7 +11,7 @@ AEGIS drafts a report from the case evidence, scores it, and tests it the way a 
 </p>
 
 <p align="center">
-  <a href="#run-it">Run it</a> &nbsp;&nbsp;
+  <a href="#install-it">Install it</a> &nbsp;&nbsp;
   <a href="FEATURES.md">Features</a> &nbsp;&nbsp;
   <a href="ARCHITECTURE.md">Architecture</a> &nbsp;&nbsp;
   <a href="DEPLOYMENT.md">Deployment</a>
@@ -30,9 +30,19 @@ AEGIS drafts a report from the case evidence, scores it, and tests it the way a 
 
 Steps 1 to 5 run by themselves. Step 6 is always a person. Analysts can still open a case and draft a report by hand.
 
-## Run it
+## Install it
 
-You need Python 3.11 or newer and Node.js 20.9 or newer. There are no containers or database servers to install.
+You need macOS or Linux, Python 3.11 or newer and Node.js 20.9 or newer.
+
+```bash
+./install.sh
+```
+
+This puts AEGIS in `~/AEGIS` and starts it. From then on it starts when you sign in, restarts if it stops, watches `~/AEGIS/inbox`, checks every new transaction and drafts the reports. It shows a notification when something needs your decision. Open <http://localhost:3000> to answer.
+
+Add `--no-demo` for an install with no demo data, which asks for your own admin account. Run `./install.sh` again to update; your data is kept and backed up first. `./install.sh --remove` takes the services off and leaves your data.
+
+## Try it without installing
 
 ```bash
 ./setup.sh
@@ -44,7 +54,7 @@ You need Python 3.11 or newer and Node.js 20.9 or newer. There are no containers
 
 Open <http://localhost:3000>. The API documentation is at <http://localhost:3002/docs>. Press Ctrl+C or run `./stop.sh` to stop.
 
-Setup loads demo cases and the test bank statement (567 transactions), and creates these accounts:
+Setup loads demo cases and the test bank statement (567 transactions, if `PDF_PASSWORD` is in `.env`), and creates these accounts:
 
 | Role | Username | Password | Can do |
 |---|---|---|---|
@@ -67,7 +77,7 @@ AEGIS finds counterparties that turn up in several customers' suspicious transac
 
 ## Let it run by itself
 
-`./start.sh` also starts the automatic pipeline. Drop a CSV into `inbox/` and AEGIS imports it within about 30 seconds:
+The installed AEGIS and `./start.sh` both run the automatic pipeline. Drop a CSV into `inbox/` and AEGIS imports it within about 30 seconds:
 
 ```csv
 txn_id,account_id,amount,type,timestamp,direction,counterparty,country,customer_id,customer_name
@@ -76,7 +86,17 @@ T-1001,ACC-77,9400,cash_deposit,2026-12-01T10:30:00,in,J Smith,United Kingdom,CU
 
 The first five columns are required. A new account also needs `customer_id` and `customer_name`. Two optional columns improve the checks: `country`, and `expected_monthly_volume`, which is what a new customer said to expect. Files that can't be read go to `inbox/failed/` with the reason beside them.
 
-Reports wait under **Approvals**. AEGIS also asks a person to check some of the customers it dismissed. Reminders appear in the app; add your mail server to `.env` to get them by email too. Approved reports come with a filing package to download. AEGIS never sends anything to a regulator.
+Reports wait under **Approvals**. AEGIS also asks a person to check some of the customers it dismissed. Reminders appear in the app, and as notifications once installed; add your mail server to `.env` to get them by email too. Approved reports come with a filing package to download. AEGIS never sends anything to a regulator.
+
+## Sanctions lists
+
+AEGIS compares customers, and the people they pay or are paid by, with the UN, US (OFAC) and UK sanctions lists. The installer offers to download them. To do it by hand:
+
+```bash
+backend/venv/bin/python backend/manage.py update-sanctions
+```
+
+After that it updates them daily from the official sites. Nothing about your customers is sent. Close spellings and swapped name order still match, so many matches will be a different person with a similar name. You decide each one on the Approvals page, and AEGIS remembers the answer.
 
 ## Its own model
 
