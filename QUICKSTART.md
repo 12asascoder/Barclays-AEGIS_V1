@@ -22,7 +22,7 @@ Open <http://localhost:3000> and sign in as `analyst1` / `analyst123`.
 4. Sign out, then sign in as `admin` / `admin123`. Open **Approvals**, read the report and approve it.
 5. Open **Audit trail** to see each step recorded.
 
-To see AEGIS do this by itself, drop a CSV into `inbox/`. The [README](README.md#let-it-run-by-itself) shows the format.
+To see AEGIS do this by itself, drop a CSV into `inbox/`. The [README](README.md#add-transactions) shows the format.
 
 ## If something goes wrong
 

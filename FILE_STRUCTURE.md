@@ -4,7 +4,7 @@
 install.sh                    Installs AEGIS as background services
 setup.sh, start.sh, stop.sh   Set up, run and stop AEGIS without installing
 testpdf.pdf                   Test bank statement
-docs/readme/                  README animations
+docs/readme/                  README animations; render/ holds the 3D scenes and records them
 inbox/                        Drop transaction CSVs here (created on first run)
 .github/workflows/pages.yml   Publishes the product page
 

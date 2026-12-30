@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- The README's 3D scenes. Open through a web server at the project root to watch one live:
+     python3 -m http.server 8000, then http://localhost:8000/docs/readme/render/scenes.html?scene=laptop (or gates).
+     render.mjs records them. -->
+<meta charset="utf-8"><title>README scenes</title>
+<style>body{margin:0;background:#8883}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/frontend/node_modules/three/build/three.module.js","three/":"/frontend/node_modules/three/"}}</script>
+<script type="module">
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js'
+import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js'
+
+const W = 1000, H = 534, BLUE = 0x0071e3, { lerp, smoothstep } = THREE.MathUtils
+const TAU = Math.PI * 2
+const metal = (color, roughness = 0.3) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.9, roughness, clearcoat: 0.4 })
+const blue = new THREE.MeshPhysicalMaterial({ color: BLUE, metalness: 0.2, roughness: 0.25, clearcoat: 1 })
+const pale = new THREE.MeshPhysicalMaterial({ color: 0xf5f5f7, roughness: 0.4, clearcoat: 0.5 })
+const grey = metal(0x8a8d93)
+const add = (parent, geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); parent.add(m); return m }
+const box = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 5, r)
+const font = await new FontLoader().loadAsync('/frontend/node_modules/three/examples/fonts/helvetiker_bold.typeface.json')
+const letters = (s, size, depth = 0.04) => { const g = new TextGeometry(s, { font, size, depth, curveSegments: 8, bevelEnabled: true, bevelSize: size * 0.02, bevelThickness: size * 0.03 }); g.center(); return g }
+const out = (x) => 1 - (1 - x) ** 3
+const pop = (x) => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2 // a little past, then back
+
+function tick(parent, size, material, z) {
+  const [a, b, c] = [[-0.42, 0], [-0.1, -0.34], [0.5, 0.44]].map(([x, y]) => new THREE.Vector3(x * size, y * size, z))
+  for (const [p, q] of [[a, b], [b, c]]) add(parent, new THREE.TubeGeometry(new THREE.LineCurve3(p, q), 1, size * 0.09, 14), material)
+  for (const p of [a, b, c]) add(parent, new THREE.SphereGeometry(size * 0.09, 14, 14), material, ...p)
+}
+
+function shadow(parent, w, d, y, strength) {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d')
+  const fade = g.createRadialGradient(64, 64, 8, 64, 64, 64)
+  fade.addColorStop(0, `rgba(0,0,0,${strength})`); fade.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = fade; g.fillRect(0, 0, 128, 128)
+  add(parent, new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }), 0, y, 0).rotation.x = -Math.PI / 2
+}
+
+function sheet(lines) {
+  const g = new THREE.Group()
+  add(g, box(0.62, 0.8, 0.03, 0.014), pale)
+  for (let i = 0; i < lines; i++) add(g, box(i % 3 === 2 ? 0.26 : 0.44, 0.028, 0.012, 0.005), i === 1 || i === 4 ? blue : grey, i % 3 === 2 ? -0.09 : 0, 0.1 - i * 0.082, 0.02)
+  return g
+}
+
+// Transaction files go in, a report comes out, and a person is asked to decide
+async function laptop(scene, camera) {
+  camera.position.set(0, 1.35, 7.9); camera.lookAt(0, 0.6, 0)
+  const all = new THREE.Group(); scene.add(all)
+  const body = metal(0xc9ccd2, 0.34), dark = new THREE.MeshPhysicalMaterial({ color: 0x17181b, roughness: 0.55, clearcoat: 0.2 })
+  shadow(all, 6.4, 3.8, -0.76, 0.42)
+  add(all, box(3.7, 0.11, 2.3, 0.05), body, 0, -0.68, 0.5)
+  add(all, box(3.3, 0.012, 1.02, 0.004), dark, 0, -0.622, 0.16)
+  for (let row = 0; row < 5; row++) for (let k = 0; k < 14; k++) add(all, box(row === 4 && k > 3 && k < 9 ? 0.225 : 0.2, 0.02, 0.165, 0.008), new THREE.MeshPhysicalMaterial({ color: 0x2c2d31, roughness: 0.6 }), -1.5 + k * 0.231, -0.61, -0.24 + row * 0.2)
+  add(all, box(1.2, 0.008, 0.6, 0.003), metal(0xb4b7bd, 0.4), 0, -0.622, 1.12)
+  const lid = new THREE.Group(); lid.position.set(0, -0.62, -0.64); lid.rotation.x = -0.24; all.add(lid)
+  add(lid, box(3.7, 2.38, 0.07, 0.034), body, 0, 1.2, 0)
+  add(lid, box(3.62, 2.3, 0.02, 0.008), dark, 0, 1.2, 0.034)
+  const page = await new THREE.TextureLoader().loadAsync('/docs/readme/approvals.webp')
+  page.colorSpace = THREE.SRGBColorSpace; page.anisotropy = 16
+  add(lid, new THREE.PlaneGeometry(3.46, 2.1625), new THREE.MeshBasicMaterial({ map: page, toneMapped: false }), 0, 1.2, 0.0465)
+
+  const files = [0, 1, 2].map((i) => { const s = sheet(5); add(s, letters('CSV', 0.13, 0.015), blue, 0, 0.24, 0.02); all.add(s); s.at = i * 0.13; return s })
+  const report = sheet(6); all.add(report)
+  add(report, letters('SAR', 0.13, 0.015), new THREE.MeshPhysicalMaterial({ color: 0x1d1d1f, roughness: 0.4 }), 0, 0.24, 0.02)
+  const badge = new THREE.Group(); badge.position.set(0.3, -0.38, 0.09); report.add(badge)
+  add(badge, new THREE.CylinderGeometry(0.2, 0.2, 0.07, 48), blue).rotation.x = Math.PI / 2
+  tick(badge, 0.21, pale, 0.05)
+
+  const c = Object.assign(document.createElement('canvas'), { width: 1040, height: 260 }), g = c.getContext('2d')
+  g.fillStyle = '#f5f5f7'; g.fillRect(0, 0, 1040, 260)
+  g.fillStyle = '#0071e3'; g.beginPath(); g.roundRect(44, 56, 148, 148, 34); g.fill()
+  g.fillStyle = '#fff'; g.font = '700 96px -apple-system, Helvetica'; g.textAlign = 'center'; g.fillText('A', 118, 164)
+  g.textAlign = 'left'; g.fillStyle = '#1d1d1f'; g.font = '600 52px -apple-system, Helvetica'; g.fillText('AEGIS', 236, 112)
+  g.font = '400 46px -apple-system, Helvetica'; g.fillText('3 reports need your decision', 236, 180)
+  const words = new THREE.CanvasTexture(c); words.colorSpace = THREE.SRGBColorSpace; words.anisotropy = 16
+  const note = new THREE.Group(); all.add(note)
+  add(note, box(1.78, 0.5, 0.06, 0.028), pale)
+  add(note, new THREE.PlaneGeometry(1.72, 0.43), new THREE.MeshBasicMaterial({ map: words, toneMapped: false }), 0, 0, 0.032)
+
+  return (t) => {
+    all.rotation.y = Math.sin(t * TAU) * 0.13; all.rotation.x = 0.05
+    for (const f of files) {
+      const p = smoothstep((t - f.at) / 0.2, 0, 1), show = smoothstep((t - f.at) / 0.05, 0, 1)
+      f.position.set(lerp(-3.35, -1.2, p), 0.55 + Math.sin(p * Math.PI) * 0.75, lerp(1.1, -0.35, p))
+      f.rotation.set(-0.12, lerp(0.55, 0.1, p), lerp(0.16, -0.06, p)); f.scale.setScalar(Math.max(show * (1 - smoothstep(p, 0.72, 1)), 1e-4))
+    }
+    const leave = 1 - smoothstep(t, 0.93, 0.99)
+    const r = out(smoothstep(t, 0.44, 0.6))
+    report.position.set(lerp(1.0, 2.5, r), lerp(0.4, 0.42, r) + Math.sin(t * TAU * 2) * 0.03, lerp(-0.3, 0.95, r)); report.rotation.y = lerp(0, -0.42, r)
+    report.scale.setScalar(Math.max(r * leave * 1.32, 1e-4))
+    badge.scale.setScalar(Math.max(pop((t - 0.77) / 0.07), 1e-4))
+    const n = pop((t - 0.58) / 0.09) * leave
+    note.position.set(1.5, 1.92, 0.5); note.rotation.x = 0.04; note.scale.setScalar(Math.max(n, 1e-4))
+  }
+}
+
+// Names pass three lists. One resembles a listed name, so it is lifted out as a question
+function gates(scene, camera) {
+  camera.position.set(-2.8, 1.9, 7.3); camera.lookAt(0, 0.12, 0)
+  const all = new THREE.Group(); scene.add(all)
+  shadow(all, 9.5, 3.2, -0.86, 0.32)
+  const frames = ['UN', 'US', 'UK'].map((name, i) => {
+    const g = new THREE.Group(); g.position.x = (i - 1) * 1.75; g.rotation.y = Math.PI / 2; all.add(g)
+    const s = new THREE.Shape(), hole = new THREE.Path(), rounded = (p, w, h, r) => { p.moveTo(-w + r, -h); p.lineTo(w - r, -h); p.quadraticCurveTo(w, -h, w, -h + r); p.lineTo(w, h - r); p.quadraticCurveTo(w, h, w - r, h); p.lineTo(-w + r, h); p.quadraticCurveTo(-w, h, -w, h - r); p.lineTo(-w, -h + r); p.quadraticCurveTo(-w, -h, -w + r, -h) }
+    rounded(s, 0.98, 0.84, 0.26); rounded(hole, 0.82, 0.68, 0.18); s.holes.push(hole)
+    const frame = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 5, curveSegments: 24 }); frame.center()
+    add(g, frame, metal(0xb9bcc3, 0.24))
+    const glass = add(g, new THREE.PlaneGeometry(1.62, 1.34), new THREE.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }))
+    const label = add(all, letters(name, 0.3, 0.09), blue, g.position.x, 1.14, 0); label.rotation.y = -0.34
+    return { x: g.position.x, glass }
+  })
+  const N = 6, ODD = 2
+  const cards = Array.from({ length: N }, (_, i) => {
+    const g = new THREE.Group(); all.add(g)
+    add(g, box(0.86, 0.46, 0.06, 0.028), i === ODD ? blue : pale)
+    const ink = i === ODD ? pale : grey
+    add(g, new THREE.SphereGeometry(0.066, 24, 16), ink, -0.27, 0.06, 0.03).scale.z = 0.35
+    const shoulders = add(g, new THREE.SphereGeometry(0.11, 24, 16, 0, TAU, 0, Math.PI / 2), ink, -0.27, -0.13, 0.03); shoulders.scale.z = 0.25
+    add(g, box(0.36, 0.05, 0.02, 0.008), ink, 0.12, 0.07, 0.035); add(g, box(0.24, 0.04, 0.02, 0.008), ink, 0.06, -0.05, 0.035)
+    return g
+  })
+  const ask = add(all, letters('?', 0.6, 0.14), blue)
+  const FROM = -3.25, TO = 3.6
+  const path = (i, t) => (i / N + t) % 1
+  return (t) => {
+    all.rotation.y = Math.sin(t * TAU) * 0.07
+    for (const f of frames) f.near = 0
+    cards.forEach((c, i) => {
+      const p = path(i, t), x = lerp(FROM, TO, p), ends = smoothstep(p, 0, 0.06) * (1 - smoothstep(p, 0.94, 1))
+      c.position.set(x, -0.05, 0); c.rotation.set(0, -0.34, 0); c.scale.setScalar(Math.max(ends, 1e-4))
+      if (i === ODD) {
+        // It stops at the second list, rises, waits for an answer, then leaves
+        const hit = smoothstep(p, 0.5, 0.53), up = out(smoothstep(p, 0.54, 0.66)), gone = 1 - smoothstep(p, 0.92, 0.98)
+        c.children[0].material = hit > 0.5 ? blue : pale
+        c.children.slice(1).forEach((m) => { m.material = hit > 0.5 ? pale : grey })
+        c.position.set(p < 0.52 ? x : lerp(lerp(FROM, TO, 0.52), 0.15, up), lerp(-0.05, -0.62, up), lerp(0, 1.9, up)); c.rotation.y = -0.34 + Math.sin(up * Math.PI) * 0.5
+        c.scale.setScalar(Math.max(smoothstep(p, 0, 0.06) * gone * lerp(1, 1.5, up), 1e-4))
+        ask.position.set(c.position.x + 1.0, -0.6, 1.9); ask.rotation.y = -0.34 + Math.sin(t * TAU * 2) * 0.18; ask.scale.setScalar(Math.max(pop((p - 0.66) / 0.08) * gone, 1e-4))
+        if (p > 0.52) return
+      }
+      for (const f of frames) f.near = Math.max(f.near, ends * (1 - smoothstep(Math.abs(x - f.x), 0.1, 0.75)))
+    })
+    for (const f of frames) f.glass.material.opacity = 0.08 + f.near * 0.38
+  }
+}
+
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(2); renderer.setSize(W, H); renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.92
+document.body.append(renderer.domElement)
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 50)
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(3, 5, 6); scene.add(key)
+const name = new URLSearchParams(location.search).get('scene') || 'laptop'
+const move = await { laptop, gates }[name](scene, camera)
+/** t runs 0 to 1 and joins up with itself */
+window.draw = (t) => { move(t); scene.traverse((o) => { o.visible = o.scale.x > 0.01 }); renderer.render(scene, camera) }
+const small = Object.assign(document.createElement('canvas'), { width: W, height: H }), pen = small.getContext('2d'); pen.imageSmoothingQuality = 'high'
+window.shot = (t) => { draw(t); pen.clearRect(0, 0, W, H); pen.drawImage(renderer.domElement, 0, 0, W, H); return small.toDataURL('image/png') }
+if (!location.search.includes('still')) renderer.setAnimationLoop((ms) => draw((ms / 7000) % 1))
+window.ready = true
+</script>
