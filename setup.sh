@@ -21,8 +21,10 @@ backend/venv/bin/python -m pip install --quiet --disable-pip-version-check -r ba
 
 echo "Preparing the database..."
 backend/venv/bin/python backend/manage.py migrate
-backend/venv/bin/python backend/manage.py seed
-if backend/venv/bin/python backend/manage.py import-pdf > /dev/null; then echo "Imported the test bank statement"; fi
+if [ "${AEGIS_DEMO:-yes}" = yes ]; then
+    backend/venv/bin/python backend/manage.py seed
+    if backend/venv/bin/python backend/manage.py import-pdf > /dev/null; then echo "Imported the test bank statement"; fi
+fi
 
 echo "Installing frontend packages..."
 npm --prefix frontend ci --no-audit --no-fund --loglevel=error

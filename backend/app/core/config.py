@@ -36,7 +36,9 @@ class Settings(BaseSettings):
     SANCTIONS_UPDATE_HOURS: float = Field(default=24, ge=0)  # 0 stops the daily downloads
     SPOT_CHECK_RATE: float = Field(default=0.05, ge=0, le=1)
 
-    # Reminder emails. Without SMTP_HOST, reminders appear only in the app.
+    DESKTOP_REMINDERS: bool = False  # install.sh turns this on
+
+    # Reminder emails, sent only when SMTP_HOST is set
     APP_URL: str = "http://localhost:3000"
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587

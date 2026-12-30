@@ -175,9 +175,13 @@ def test_checks_are_reminded_even_with_no_report_waiting(db, monkeypatch):
     sent = []
     monkeypatch.setattr(pipeline, "_email", lambda *m: sent.append(m))
     monkeypatch.setattr(settings, "SMTP_HOST", "mail")
+    shown = []
+    monkeypatch.setattr(pipeline, "_desktop", shown.append)
+    monkeypatch.setattr(settings, "DESKTOP_REMINDERS", True)
     drop("a.csv", ORDINARY)
     pipeline.run_once(db)
     pipeline.run_once(db)
+    assert shown == ["0 report(s) need your decision and 1 other item(s) need a check."]
     assert len(sent) == 1 and "1 other item(s) need a check" in sent[0][2]
     db.query(models.AuditLog).filter_by(action="CHECKS_REMINDER").update({"timestamp": datetime.utcnow() - timedelta(hours=25)})
     db.commit()

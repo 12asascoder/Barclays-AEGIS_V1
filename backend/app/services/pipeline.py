@@ -12,6 +12,8 @@ import secrets
 import shutil
 import smtplib
 import ssl
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -216,6 +218,15 @@ def _email(to: list[str], subject: str, body: str):
         server.send_message(message)
 
 
+def _desktop(text: str):
+    """A notification on this computer. Failing to show one must not stop the pipeline."""
+    command = ["osascript", "-e", f'display notification "{text}" with title "AEGIS"'] if sys.platform == "darwin" else ["notify-send", "AEGIS", text]
+    try:
+        subprocess.run(command, timeout=10, check=True, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        log.warning("The desktop reminder could not be shown")
+
+
 def remind(db) -> int:
     """Remind approvers about undecided reports and unanswered checks: at once, then every REMIND_EVERY_HOURS."""
     now = datetime.utcnow()
@@ -228,6 +239,8 @@ def remind(db) -> int:
     if not due and not checks_due:
         return 0
     late = [s for s in due if s.reminders_sent >= settings.ESCALATE_AFTER_REMINDERS]
+    if settings.DESKTOP_REMINDERS:
+        _desktop(f"{len(due)} report(s) need your decision and {checks} other item(s) need a check.")
     if settings.SMTP_HOST:
         to = [u.email for u in db.query(models.User).filter_by(role=models.RoleEnum.admin, is_active=True)]
         # Emails carry no names or details: telling the subject about a report can be an offence

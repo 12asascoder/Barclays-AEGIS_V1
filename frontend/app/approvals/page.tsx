@@ -52,7 +52,7 @@ export default function ApprovalsPage() {
         {data && <>
           {!data.pipeline.running && (
             <p role="alert" className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-sm text-amber-200">
-              {data.pipeline.last_run_at ? `The automatic pipeline last ran ${since(data.pipeline.last_run_at)} ago.` : 'The automatic pipeline has never run.'} New transactions are not being checked. Restart AEGIS with ./start.sh.
+              {data.pipeline.last_run_at ? `The automatic pipeline last ran ${since(data.pipeline.last_run_at)} ago.` : 'The automatic pipeline has never run.'} New transactions are not being checked. Restart AEGIS: ./start.sh, or ./install.sh if it is installed.
             </p>
           )}
           {data.pipeline.last_error && (
@@ -141,7 +141,7 @@ export default function ApprovalsPage() {
           </section>
 
           <p className="text-sm text-slate-500">
-            Detection model from {data.pipeline.model}. {data.email_reminders ? 'Reminders are also sent by email.' : 'Email reminders are not set up, so reminders appear only here.'}
+            Detection model from {data.pipeline.model}. {data.email_reminders ? 'Reminders are also sent by email.' : 'Email reminders are not set up.'}
           </p>
         </>}
       </div>
